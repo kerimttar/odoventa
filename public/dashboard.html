@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#131129">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Odoventa">
+    <link rel="apple-touch-icon" href="/images/logo.png">
+    <link rel="icon" type="image/png" href="/images/logo.png">
+    <title>Odoventa | Kontrol Paneli</title>
+    <link rel="stylesheet" href="/css/style.css?v=10">
+</head>
+<body>
+    <div class="app-layout">
+        <!-- SOL MENÜ -->
+        <aside class="sidebar">
+            <div class="sidebar-top-row">
+                <div class="brand-logo">
+                    <img src="/images/logo.png" alt="Odoventa Logo" class="app-logo-img">
+                    <span>Odoventa</span>
+                </div>
+                <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Menüyü Aç/Kapat">
+                    &#9776; Menü
+                </button>
+            </div>
+
+            <div class="sidebar-collapsible" id="sidebarCollapsible">
+                <nav class="sidebar-nav">
+                    <button class="nav-item active" data-view="dashboard">Genel Bakış</button>
+                    <button class="nav-item" data-view="courses">Derslerim</button>
+                    <button class="nav-item" data-view="assignments">Ödevlerim</button>
+                    <button class="nav-item" data-view="exams">Sınavlarım</button>
+                    <button class="nav-item" data-view="grades">Not Takibi</button>
+                    <button class="nav-item" data-view="schedule">Ders Programı</button>
+                    <button class="nav-item" data-view="study">Çalışma & Pomodoro</button>
+                    <button class="nav-item" data-view="calendar">Takvim</button>
+                    <button class="nav-item" data-view="analytics">İstatistikler</button>
+                    <button class="nav-item" data-view="profile">Profil & Ayarlar</button>
+                </nav>
+
+                <button type="button" class="theme-toggle-btn" id="themeToggleBtn">Koyu Tema</button>
+
+                <div class="user-box">
+                    <div class="user-info">
+                        <div class="user-name" id="sidebarUserName">Öğrenci</div>
+                        <div class="user-level" id="sidebarUserLevel">Üniversite</div>
+                    </div>
+                    <button class="btn btn-outline btn-sm" id="logoutBtn">Çıkış</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ANA İÇERİK -->
+        <main class="main-content">
+            <!-- 1. DASHBOARD GÖRÜNÜMÜ -->
+            <section id="view-dashboard" class="view-section active">
+                <div class="welcome-banner">
+                    <div>
+                        <h1 class="welcome-title" id="welcomeGreeting">Hoş geldin!</h1>
+                        <div class="welcome-tip">
+                            <span class="tip-badge">GÜNÜN İPUCU</span>
+                            <span id="dailyMotivationText">En zor ödevi ilk sıraya koymak günün geri kalanını çok daha rahat geçirmeni sağlar.</span>
+                        </div>
+                    </div>
+                    <div class="banner-actions">
+                        <button class="btn btn-glass" onclick="openCourseModal()">+ Yeni Ders</button>
+                        <button class="btn btn-white" onclick="openAssignmentModal()">+ Yeni Ödev</button>
+                    </div>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-card card-primary">
+                        <div class="stat-label">Toplam Ders</div>
+                        <div class="stat-value primary" id="statTotalCourses">0</div>
+                    </div>
+                    <div class="stat-card card-warning">
+                        <div class="stat-label">Bekleyen Ödevler</div>
+                        <div class="stat-value warning" id="statPending">0</div>
+                    </div>
+                    <div class="stat-card card-success">
+                        <div class="stat-label">Tamamlanan Ödevler</div>
+                        <div class="stat-value success" id="statCompleted">0</div>
+                    </div>
+                    <div class="stat-card card-danger">
+                        <div class="stat-label">Gecikmiş Ödevler</div>
+                        <div class="stat-value danger" id="statOverdue">0</div>
+                    </div>
+                </div>
+
+                <div class="dashboard-grid">
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h2 class="panel-title">Yaklaşan Sınavlar</h2>
+                        </div>
+                        <div id="dashExamsList" class="assignment-list"></div>
+                    </div>
+
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h2 class="panel-title">Yaklaşan Teslim Tarihleri</h2>
+                        </div>
+                        <div id="dashUpcomingList" class="assignment-list"></div>
+                    </div>
+
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h2 class="panel-title" style="color: var(--danger);">Gecikmiş Ödevler</h2>
+                        </div>
+                        <div id="dashOverdueList" class="assignment-list"></div>
+                    </div>
+
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h2 class="panel-title">Son Eklenen Ödevler</h2>
+                        </div>
+                        <div id="dashRecentList" class="assignment-list"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. DERSLERİM GÖRÜNÜMÜ -->
+            <section id="view-courses" class="view-section">
+                <div class="page-header">
+                    <h1 class="page-title">Derslerim</h1>
+                    <button class="btn btn-primary" onclick="openCourseModal()">+ Yeni Ders Ekle</button>
+                </div>
+                <div id="coursesGrid" class="courses-grid"></div>
+            </section>
+
+            <!-- 3. ÖDEVLERİM GÖRÜNÜMÜ -->
+            <section id="view-assignments" class="view-section">
+                <div class="page-header">
+                    <h1 class="page-title">Ödevlerim</h1>
+                    <button class="btn btn-primary" onclick="openAssignmentModal()">+ Yeni Ödev Ekle</button>
+                </div>
+
+                <div class="filter-bar">
+                    <input type="text" id="filterSearch" class="form-control" placeholder="Ödev veya ders ara...">
+                    <select id="filterCourse" class="form-control">
+                        <option value="">Tüm Dersler</option>
+                    </select>
+                    <select id="filterStatus" class="form-control">
+                        <option value="all">Tüm Durumlar</option>
+                        <option value="pending">Bekleyenler</option>
+                        <option value="overdue">Gecikenler</option>
+                        <option value="completed">Tamamlananlar</option>
+                    </select>
+                </div>
+
+                <div id="allAssignmentsList" class="assignment-list"></div>
+            </section>
+
+            <!-- 4. SINAVLARIM GÖRÜNÜMÜ -->
+            <section id="view-exams" class="view-section">
+                <div class="page-header">
+                    <h1 class="page-title">Sınavlarım</h1>
+                    <button class="btn btn-primary" onclick="openExamModal()">+ Yeni Sınav Ekle</button>
+                </div>
+                <div id="examsList" class="assignment-list"></div>
+            </section>
+
+            <!-- 5. NOT TAKİBİ GÖRÜNÜMÜ -->
+            <section id="view-grades" class="view-section">
+                <div class="page-header">
+                    <h1 class="page-title">Not Takibi & Ortalama</h1>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button class="btn btn-outline no-print" onclick="window.print()">Yazdır / PDF</button>
+                        <button class="btn btn-primary no-print" onclick="openGradeModal()">+ Yeni Not Gir</button>
+                    </div>
+                </div>
+                <div id="gradesContainer"></div>
+            </section>
+
+            <!-- 6. HAFTALIK DERS PROGRAMI GÖRÜNÜMÜ -->
+            <section id="view-schedule" class="view-section">
+                <div class="page-header">
+                    <h1 class="page-title">Haftalık Ders Programı</h1>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button class="btn btn-outline no-print" onclick="window.print()">Yazdır / PDF</button>
+                        <button class="btn btn-primary no-print" onclick="openScheduleModal()">+ Ders Saati Ekle</button>
+                    </div>
+                </div>
+                <div id="scheduleGrid" class="schedule-grid"></div>
+            </section>
+
+            <!-- 7. ÇALIŞMA SÜRESİ & POMODORO GÖRÜNÜMÜ -->
+            <section id="view-study" class="view-section">
+                <div class="page-header">
+                    <h1 class="page-title">Çalışma Süresi & Pomodoro</h1>
+                    <button class="btn btn-primary" onclick="openStudyModal()">+ Manuel Kayıt Ekle</button>
+                </div>
+
+                <!-- POMODORO ZAMANLAYICISI -->
+                <div class="pomodoro-card">
+                    <div>
+                        <div class="pomo-modes">
+                            <button type="button" class="pomo-mode-btn active" data-mins="25" onclick="setPomodoroMode(25, 'Odaklanma', this)">Odak (25 dk)</button>
+                            <button type="button" class="pomo-mode-btn" data-mins="5" onclick="setPomodoroMode(5, 'Kısa Mola', this)">Kısa Mola (5 dk)</button>
+                            <button type="button" class="pomo-mode-btn" data-mins="15" onclick="setPomodoroMode(15, 'Uzun Mola', this)">Uzun Mola (15 dk)</button>
+                        </div>
+                        <div style="font-size: 0.85rem; color: #a5f3fc; font-weight: 700;" id="pomoStatusText">Odaklanma Oturumu Hazır</div>
+                        <div class="pomo-timer-display" id="pomoDisplay">25:00</div>
+                        <div class="pomo-controls">
+                            <button type="button" class="btn btn-white" id="pomoStartBtn" onclick="togglePomodoro()">Başlat</button>
+                            <button type="button" class="btn btn-glass" onclick="resetPomodoro()">Sıfırla</button>
+                            <button type="button" class="btn btn-glass" onclick="saveCurrentPomodoro()">Süreyi Kaydet</button>
+                        </div>
+                    </div>
+
+                    <div class="pomo-side">
+                        <label for="pomoCourseSelect">Hangi Derse Çalışıyorsun?</label>
+                        <select id="pomoCourseSelect" class="form-control" style="margin-bottom: 12px;">
+                            <option value="">Genel Çalışma</option>
+                        </select>
+                        <label for="pomoNoteInput">Oturum Notu (İsteğe Bağlı)</label>
+                        <input type="text" id="pomoNoteInput" class="form-control" placeholder="Örn: Pomodoro odak seansı">
+                    </div>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-card card-primary">
+                        <div class="stat-label">Bugün Çalışılan</div>
+                        <div class="stat-value primary" id="studyTodayVal">0 dk</div>
+                    </div>
+                    <div class="stat-card card-warning">
+                        <div class="stat-label">Son 7 Gün</div>
+                        <div class="stat-value warning" id="studyWeekVal">0 dk</div>
+                    </div>
+                    <div class="stat-card card-success">
+                        <div class="stat-label">Toplam Birikim</div>
+                        <div class="stat-value success" id="studyTotalVal">0 sa</div>
+                    </div>
+                </div>
+
+                <div id="studySessionsList" class="assignment-list"></div>
+            </section>
+
+            <!-- 8. AYLIK TAKVİM GÖRÜNÜMÜ -->
+            <section id="view-calendar" class="view-section">
+                <div class="page-header">
+                    <h1 class="page-title">Akademik Takvim</h1>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button class="btn btn-primary btn-sm" onclick="exportCalendarICS()">Takvim (.ics) İndir</button>
+                        <button class="btn btn-outline btn-sm" onclick="changeCalendarMonth(-1)">&lsaquo; Önceki Ay</button>
+                        <button class="btn btn-outline btn-sm" onclick="resetCalendarMonth()">Bugün</button>
+                        <button class="btn btn-outline btn-sm" onclick="changeCalendarMonth(1)">Sonraki Ay &rsaquo;</button>
+                    </div>
+                </div>
+
+                <div class="calendar-header-bar">
+                    <h2 id="calendarMonthTitle" class="panel-title">Aralık 2026</h2>
+                    <div style="font-size: 0.82rem; color: var(--text-muted); font-weight: 600;">
+                        • Ödev Teslimleri &nbsp;&nbsp; • Sınav Tarihleri
+                    </div>
+                </div>
+
+                <div class="calendar-grid" id="calendarGrid"></div>
+            </section>
+
+            <!-- 9. GÖRSEL İLERLEME & GRAFİKLER GÖRÜNÜMÜ -->
+            <section id="view-analytics" class="view-section">
+                <div class="page-header">
+                    <h1 class="page-title">İstatistikler & Başarı Analizi</h1>
+                </div>
+
+                <div class="dashboard-grid">
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h2 class="panel-title">Genel Ödev Tamamlama Oranı</h2>
+                        </div>
+                        <div id="analyticsCompletionBox"></div>
+                    </div>
+
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h2 class="panel-title">Ders Bazlı Not Ortalamaları</h2>
+                        </div>
+                        <div id="analyticsGradesChart"></div>
+                    </div>
+
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h2 class="panel-title">Ders Bazlı Çalışma Süresi Dağılımı</h2>
+                        </div>
+                        <div id="analyticsStudyChart"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 10. PROFİL & AYARLAR GÖRÜNÜMÜ -->
+            <section id="view-profile" class="view-section">
+                <div class="page-header">
+                    <h1 class="page-title">Profil & Hesap Ayarları</h1>
+                </div>
+
+                <div class="dashboard-grid">
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h2 class="panel-title">Kişisel Bilgiler</h2>
+                        </div>
+                        <div id="profileMsg" class="alert-success"></div>
+                        <div id="profileErr" class="alert-error"></div>
+
+                        <form id="profileUpdateForm">
+                            <div class="form-group">
+                                <label for="profEmail">E-posta Adresi (Değiştirilemez)</label>
+                                <input type="email" id="profEmail" class="form-control" disabled style="opacity: 0.7; cursor: not-allowed;">
+                            </div>
+                            <div class="form-group">
+                                <label for="profFullName">Ad Soyad *</label>
+                                <input type="text" id="profFullName" class="form-control" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="profLevel">Eğitim Kademesi</label>
+                                <select id="profLevel" class="form-control">
+                                    <option value="ilkokul">İlkokul</option>
+                                    <option value="ortaokul">Ortaokul</option>
+                                    <option value="lise">Lise</option>
+                                    <option value="universite">Üniversite</option>
+                                </select>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Bilgileri Güncelle</button>
+                        </form>
+                    </div>
+
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h2 class="panel-title">Şifre Değiştir</h2>
+                        </div>
+                        <div id="passMsg" class="alert-success"></div>
+                        <div id="passErr" class="alert-error"></div>
+
+                        <form id="passwordUpdateForm">
+                            <div class="form-group">
+                                <label for="currPass">Mevcut Şifre *</label>
+                                <input type="password" id="currPass" class="form-control" placeholder="••••••••" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="newPass">Yeni Şifre (En az 6 karakter) *</label>
+                                <input type="password" id="newPass" class="form-control" placeholder="••••••••" minlength="6" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="confirmNewPass">Yeni Şifre (Tekrar) *</label>
+                                <input type="password" id="confirmNewPass" class="form-control" placeholder="••••••••" minlength="6" required>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Şifreyi Güncelle</button>
+                        </form>
+                    </div>
+
+                    <div class="panel-card" style="border: 1px solid rgba(239, 68, 68, 0.35);">
+                        <div class="panel-header">
+                            <h2 class="panel-title" style="color: var(--danger);">Tehlikeli Bölge — Hesabı Sil</h2>
+                        </div>
+                        <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 14px;">
+                            Hesabını sildiğinde tüm derslerin, ödevlerin, sınavların, notların ve çalışma kayıtların kalıcı olarak silinir. Bu işlem geri alınamaz.
+                        </p>
+                        <div id="deleteAccErr" class="alert-error"></div>
+
+                        <form id="deleteAccountForm">
+                            <div class="form-group">
+                                <label for="deleteAccPass">Onaylamak için Mevcut Şifreniz *</label>
+                                <input type="password" id="deleteAccPass" class="form-control" placeholder="••••••••" required>
+                            </div>
+                            <button type="submit" class="btn" style="background: var(--danger); color: #fff; border: none;">
+                                Hesabımı Kalıcı Olarak Sil
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- DERS MODAL -->
+    <div id="courseModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h2 id="courseModalTitle" class="panel-title">Yeni Ders Ekle</h2>
+                <button type="button" class="modal-close" onclick="closeModal('courseModal')">&times;</button>
+            </div>
+            <form id="courseForm">
+                <input type="hidden" id="courseId">
+                <div class="form-group">
+                    <label for="courseCode">Ders Kodu (İsteğe Bağlı)</label>
+                    <input type="text" id="courseCode" class="form-control" placeholder="Örn: BİLP101">
+                </div>
+                <div class="form-group">
+                    <label for="courseName">Ders Adı *</label>
+                    <input type="text" id="courseName" class="form-control" placeholder="Örn: Algoritma ve Programlama" required>
+                </div>
+                <div class="form-group">
+                    <label for="courseColor">Ders Rengi</label>
+                    <input type="color" id="courseColor" class="form-control" value="#6366f1" style="height: 44px; padding: 4px;">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" onclick="closeModal('courseModal')">İptal</button>
+                    <button type="submit" class="btn btn-primary">Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ÖDEV MODAL -->
+    <div id="assignmentModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h2 id="assignmentModalTitle" class="panel-title">Yeni Ödev Ekle</h2>
+                <button type="button" class="modal-close" onclick="closeModal('assignmentModal')">&times;</button>
+            </div>
+            <form id="assignmentForm">
+                <input type="hidden" id="assignmentId">
+                <div class="form-group">
+                    <label for="assignCourse">Ders Seçin *</label>
+                    <select id="assignCourse" class="form-control" required></select>
+                </div>
+                <div class="form-group">
+                    <label for="assignTitle">Ödev Başlığı *</label>
+                    <input type="text" id="assignTitle" class="form-control" placeholder="Örn: SQL Sorgu Ödevi" required>
+                </div>
+                <div class="form-group">
+                    <label for="assignDesc">Açıklama</label>
+                    <textarea id="assignDesc" class="form-control" rows="3" placeholder="Ödev detayları..."></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="assignDueDate">Son Teslim Tarihi ve Saati *</label>
+                    <input type="datetime-local" id="assignDueDate" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label for="assignPriority">Öncelik</label>
+                    <select id="assignPriority" class="form-control">
+                        <option value="low">Düşük</option>
+                        <option value="medium" selected>Orta</option>
+                        <option value="high">Yüksek</option>
+                    </select>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" onclick="closeModal('assignmentModal')">İptal</button>
+                    <button type="submit" class="btn btn-primary">Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- SINAV MODAL -->
+    <div id="examModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h2 id="examModalTitle" class="panel-title">Yeni Sınav Ekle</h2>
+                <button type="button" class="modal-close" onclick="closeModal('examModal')">&times;</button>
+            </div>
+            <form id="examForm">
+                <input type="hidden" id="examId">
+                <div class="form-group">
+                    <label for="examCourse">Ders Seçin *</label>
+                    <select id="examCourse" class="form-control" required></select>
+                </div>
+                <div class="form-group">
+                    <label for="examType">Sınav Türü *</label>
+                    <select id="examType" class="form-control" required>
+                        <option value="Vize">Vize</option>
+                        <option value="Final">Final</option>
+                        <option value="Quiz">Quiz</option>
+                        <option value="Yazılı Sınav">Yazılı Sınav</option>
+                        <option value="Deneme Sınavı">Deneme Sınavı</option>
+                        <option value="Bütünleme">Bütünleme</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="examDate">Sınav Tarihi ve Saati *</label>
+                    <input type="datetime-local" id="examDate" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label for="examNotes">Notlar / Konular</label>
+                    <input type="text" id="examNotes" class="form-control" placeholder="Örn: İlk 5 ünite, D-204 dersliği">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" onclick="closeModal('examModal')">İptal</button>
+                    <button type="submit" class="btn btn-primary">Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- NOT MODAL -->
+    <div id="gradeModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h2 id="gradeModalTitle" class="panel-title">Not Ekle</h2>
+                <button type="button" class="modal-close" onclick="closeModal('gradeModal')">&times;</button>
+            </div>
+            <form id="gradeForm">
+                <input type="hidden" id="gradeId">
+                <div class="form-group">
+                    <label for="gradeCourse">Ders Seçin *</label>
+                    <select id="gradeCourse" class="form-control" required></select>
+                </div>
+                <div class="form-group">
+                    <label for="gradeTitle">Sınav / Değerlendirme Adı *</label>
+                    <input type="text" id="gradeTitle" class="form-control" placeholder="Örn: Vize, Final, Proje, 1. Yazılı" required>
+                </div>
+                <div class="form-group">
+                    <label for="gradeScore">Alınan Not (0-100) *</label>
+                    <input type="number" id="gradeScore" class="form-control" min="0" max="100" step="0.01" placeholder="Örn: 85" required>
+                </div>
+                <div class="form-group">
+                    <label for="gradeWeight">Ortalamaya Etki Yüzdesi (%)</label>
+                    <input type="number" id="gradeWeight" class="form-control" min="1" max="100" value="40" required>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" onclick="closeModal('gradeModal')">İptal</button>
+                    <button type="submit" class="btn btn-primary">Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- DERS PROGRAMI MODAL -->
+    <div id="scheduleModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h2 id="scheduleModalTitle" class="panel-title">Ders Saati Ekle</h2>
+                <button type="button" class="modal-close" onclick="closeModal('scheduleModal')">&times;</button>
+            </div>
+            <form id="scheduleForm">
+                <input type="hidden" id="scheduleId">
+                <div class="form-group">
+                    <label for="schedCourse">Ders Seçin *</label>
+                    <select id="schedCourse" class="form-control" required></select>
+                </div>
+                <div class="form-group">
+                    <label for="schedDay">Gün *</label>
+                    <select id="schedDay" class="form-control" required>
+                        <option value="1">Pazartesi</option>
+                        <option value="2">Salı</option>
+                        <option value="3">Çarşamba</option>
+                        <option value="4">Perşembe</option>
+                        <option value="5">Cuma</option>
+                        <option value="6">Cumartesi</option>
+                        <option value="7">Pazar</option>
+                    </select>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <div class="form-group">
+                        <label for="schedStart">Başlangıç *</label>
+                        <input type="time" id="schedStart" class="form-control" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="schedEnd">Bitiş *</label>
+                        <input type="time" id="schedEnd" class="form-control" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="schedRoom">Derslik / Sınıf</label>
+                    <input type="text" id="schedRoom" class="form-control" placeholder="Örn: B-102 veya Online">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" onclick="closeModal('scheduleModal')">İptal</button>
+                    <button type="submit" class="btn btn-primary">Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ÇALIŞMA SÜRESİ MODAL -->
+    <div id="studyModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h2 class="panel-title">Çalışma Süresi Kaydet</h2>
+                <button type="button" class="modal-close" onclick="closeModal('studyModal')">&times;</button>
+            </div>
+            <form id="studyForm">
+                <div class="form-group">
+                    <label for="studyCourse">Ders (İsteğe Bağlı)</label>
+                    <select id="studyCourse" class="form-control">
+                        <option value="">Genel Çalışma</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="studyMinutes">Süre (Dakika) *</label>
+                    <input type="number" id="studyMinutes" class="form-control" min="1" max="720" placeholder="Örn: 45" required>
+                </div>
+                <div class="form-group">
+                    <label for="studyDate">Tarih *</label>
+                    <input type="date" id="studyDate" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label for="studyNotes">Ne Çalıştın?</label>
+                    <input type="text" id="studyNotes" class="form-control" placeholder="Örn: Fonksiyonlar konu tekrarı ve 30 soru">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" onclick="closeModal('studyModal')">İptal</button>
+                    <button type="submit" class="btn btn-primary">Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/dashboard.js?v=10"></script>
+</body>
+</html>

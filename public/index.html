@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#131129">
+    <meta name="description" content="Derslerini, ödevlerini, sınavlarını ve hedeflerini tek yerden yönet.">
+    <meta property="og:title" content="Odoventa | Öğrenci Akademik Kontrol Paneli">
+    <meta property="og:description" content="Dağınık notlara ve son dakika telaşına son. Tüm derslerini ve ödevlerini tek ekrandan yönet.">
+    <meta property="og:image" content="/images/logo.png">
+    <meta property="og:type" content="website">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Odoventa">
+    <link rel="apple-touch-icon" href="/images/logo.png">
+    <link rel="icon" type="image/png" href="/images/logo.png">
+    <title>Odoventa | Öğrenci Akademik Kontrol Paneli</title>
+    <link rel="stylesheet" href="/css/style.css?v=10">
+</head>
+<body>
+    <div class="auth-split">
+        <!-- SOL TARAF: CANLI VİTRİN & DİNAMİK BİLGİ KARTLARI -->
+        <section class="auth-showcase">
+            <div class="showcase-brand">
+                <img src="/images/logo.png" alt="Odoventa Logo" class="app-logo-img">
+                <span>Odoventa</span>
+            </div>
+
+            <div class="showcase-hero">
+                <span class="showcase-pill">İlkokuldan Üniversiteye Akıllı Takip</span>
+                <h1 class="showcase-title">Derslerini düzene sok, hedeflerine odaklan.</h1>
+                <p class="showcase-desc">
+                    Dağınık notlara ve son dakika telaşına son. Tüm derslerini, yaklaşan ödevlerini ve önceliklerini tek bir canlı ekrandan yönet.
+                </p>
+
+                <div class="info-slider-card">
+                    <div class="slider-header">
+                        <span class="slider-tag" id="sliderTag">ÇALIŞMA İPUCU</span>
+                        <div class="slider-controls">
+                            <button type="button" class="slider-btn" id="prevSlide" title="Önceki">&lsaquo;</button>
+                            <button type="button" class="slider-btn" id="nextSlide" title="Sonraki">&rsaquo;</button>
+                        </div>
+                    </div>
+                    <h3 class="slider-title" id="sliderTitle">Küçük Adımlar, Büyük Sonuçlar</h3>
+                    <p class="slider-text" id="sliderText">
+                        Büyük projeleri ve dönem ödevlerini küçük parçalara bölerek teslim tarihinden günler önce rahatça bitirebilirsin.
+                    </p>
+                    <div class="slider-dots" id="sliderDots"></div>
+                </div>
+            </div>
+
+            <div class="showcase-footer">
+                <span>• Renkli Ders Yönetimi</span>
+                <span>• Akıllı Önceliklendirme</span>
+                <span>• Sınav & Not Takibi</span>
+            </div>
+        </section>
+
+        <!-- SAĞ TARAF: GİRİŞ & KAYIT FORMU -->
+        <section class="auth-form-side">
+            <div class="auth-card">
+                <h2 id="authHeading" style="font-size: 1.45rem; font-weight: 800; margin-bottom: 6px;">Tekrar Hoş Geldin</h2>
+                <p id="authSubheading" style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 22px;">
+                    Hesabına giriş yap ve bugünkü ödevlerini kontrol et.
+                </p>
+
+                <div class="auth-tabs">
+                    <button type="button" class="auth-tab active" id="tabLogin">Giriş Yap</button>
+                    <button type="button" class="auth-tab" id="tabRegister">Kayıt Ol</button>
+                </div>
+
+                <div id="authError" class="alert-error"></div>
+                <div id="authSuccess" class="alert-success"></div>
+
+                <!-- GİRİŞ FORMU -->
+                <form id="loginForm">
+                    <div class="form-group">
+                        <label for="loginEmail">E-posta Adresi</label>
+                        <input type="email" id="loginEmail" class="form-control" placeholder="ornek@ogrenci.com" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="loginPassword">Şifre</label>
+                        <input type="password" id="loginPassword" class="form-control" placeholder="••••••••" required>
+                    </div>
+                    <div style="display: flex; justify-content: flex-end; margin-bottom: 14px;">
+                        <button type="button" class="forgot-link-btn" onclick="document.getElementById('forgotHelpBox').classList.toggle('open')">
+                            Şifreni mi unuttun?
+                        </button>
+                    </div>
+                    <div id="forgotHelpBox" class="forgot-help-box">
+                        Güvenlik nedeniyle şifreler veritabanında şifrelenmiş (hash) olarak saklanır. Şifreni unuttuysan yeni bir hesap oluşturabilir veya sistem yöneticisiyle iletişime geçebilirsin.
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">Panele Giriş Yap</button>
+                </form>
+
+                <!-- KAYIT FORMU -->
+                <form id="registerForm" style="display: none;">
+                    <div class="form-group">
+                        <label for="regName">Ad Soyad</label>
+                        <input type="text" id="regName" class="form-control" placeholder="Adın Soyadın" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="regEmail">E-posta Adresi</label>
+                        <input type="email" id="regEmail" class="form-control" placeholder="ornek@ogrenci.com" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="regLevel">Eğitim Kademesi</label>
+                        <select id="regLevel" class="form-control">
+                            <option value="ilkokul">İlkokul</option>
+                            <option value="ortaokul">Ortaokul</option>
+                            <option value="lise">Lise</option>
+                            <option value="universite" selected>Üniversite</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="regPassword">Şifre (En az 6 karakter)</label>
+                        <input type="password" id="regPassword" class="form-control" placeholder="••••••••" minlength="6" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">Ücretsiz Hesap Oluştur</button>
+                </form>
+            </div>
+        </section>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js?v=3"></script>
+</body>
+</html>
