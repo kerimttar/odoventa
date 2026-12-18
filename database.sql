@@ -81,5 +81,9 @@ CREATE TABLE study_sessions (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+ALTER TABLE users
+ADD COLUMN IF NOT EXISTS reset_token VARCHAR(255),
+ADD COLUMN IF NOT EXISTS reset_token_expires TIMESTAMP;
+
 CREATE INDEX idx_schedules_user ON schedules(user_id);
 CREATE INDEX idx_study_sessions_user ON study_sessions(user_id);
