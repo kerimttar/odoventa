@@ -1,24 +1,10 @@
 const express = require('express');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const nodemailer = require('nodemailer');
 const db = require('../config/db');
 const authMiddleware = require('../middleware/authMiddleware');
 
 const router = express.Router();
-
-const transporter = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 465,
-    secure: true,
-    auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS
-    },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 10000
-});
 
 // 1. Kayıt Olma: POST /api/auth/register
 router.post('/register', async (req, res) => {
@@ -187,7 +173,7 @@ router.put('/password', authMiddleware, async (req, res) => {
     }
 });
 
-// 6. Şifremi Unuttum (6 Haneli Kod Gönder): POST /api/auth/forgot-password
+// 6. Şifremi Unuttum (6 Haneli Kod Gönder - Brevo HTTP API): POST /api/auth/forgot-password
 router.post('/forgot-password', async (req, res) => {
     const { email } = req.body;
     if (!email) {
@@ -210,22 +196,36 @@ router.post('/forgot-password', async (req, res) => {
             [code, expiresAt, cleanEmail]
         );
 
-        await transporter.sendMail({
-            from: `"Odoventa" <${process.env.EMAIL_USER}>`,
-            to: cleanEmail,
-            subject: 'Odoventa - Şifre Sıfırlama Kodunuz',
-            html: `
-                <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #131129; color: #ffffff; border-radius: 12px;">
-                    <h2 style="margin-top: 0; color: #818cf8;">Odoventa Şifre Sıfırlama</h2>
-                    <p>Merhaba ${userResult.rows[0].full_name},</p>
-                    <p>Şifreni sıfırlamak için 6 haneli doğrulama kodun aşağıdadır:</p>
-                    <div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; text-align: center; padding: 16px; margin: 20px 0; background: rgba(255,255,255,0.08); border-radius: 8px; color: #a5b4fc;">
-                        ${code}
+        const mailResponse = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: {
+                'accept': 'application/json',
+                'api-key': process.env.BREVO_API_KEY,
+                'content-type': 'application/json'
+            },
+            body: JSON.stringify({
+                sender: { name: 'Odoventa', email: process.env.EMAIL_USER },
+                to: [{ email: cleanEmail, name: userResult.rows[0].full_name }],
+                subject: 'Odoventa - Şifre Sıfırlama Kodunuz',
+                htmlContent: `
+                    <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #131129; color: #ffffff; border-radius: 12px;">
+                        <h2 style="margin-top: 0; color: #818cf8;">Odoventa Şifre Sıfırlama</h2>
+                        <p>Merhaba ${userResult.rows[0].full_name},</p>
+                        <p>Şifreni sıfırlamak için 6 haneli doğrulama kodun aşağıdadır:</p>
+                        <div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; text-align: center; padding: 16px; margin: 20px 0; background: rgba(255,255,255,0.08); border-radius: 8px; color: #a5b4fc;">
+                            ${code}
+                        </div>
+                        <p style="font-size: 13px; color: #94a3b8;">Bu kod 15 dakika boyunca geçerlidir. Eğer bu talebi sen yapmadıysan bu e-postayı görmezden gelebilirsin.</p>
                     </div>
-                    <p style="font-size: 13px; color: #94a3b8;">Bu kod 15 dakika boyunca geçerlidir. Eğer bu talebi sen yapmadıysan bu e-postayı görmezden gelebilirsin.</p>
-                </div>
-            `
+                `
+            })
         });
+
+        if (!mailResponse.ok) {
+            const errText = await mailResponse.text();
+            console.error('Brevo mail hatası:', errText);
+            return res.status(500).json({ error: 'E-posta gönderilirken bir hata oluştu.' });
+        }
 
         res.json({ message: '6 haneli doğrulama kodu e-posta adresine gönderildi.' });
     } catch (error) {
