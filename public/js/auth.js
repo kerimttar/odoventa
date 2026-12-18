@@ -114,7 +114,7 @@ function hideAllForms() {
 
 function switchToLogin(prefillEmail = '') {
     hideAllForms();
-    if (authTabs) authTabs.style.display = 'flex';
+    if (authTabs) authTabs.style.display = 'grid';
     tabLogin.classList.add('active');
     tabRegister.classList.remove('active');
     loginForm.style.display = 'block';
@@ -133,7 +133,7 @@ tabLogin.addEventListener('click', () => {
 
 tabRegister.addEventListener('click', () => {
     hideAllForms();
-    if (authTabs) authTabs.style.display = 'flex';
+    if (authTabs) authTabs.style.display = 'grid';
     tabRegister.classList.add('active');
     tabLogin.classList.remove('active');
     registerForm.style.display = 'block';

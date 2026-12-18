@@ -251,6 +251,8 @@ body {
 .auth-tabs {
     display: grid;
     grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    width: 100%;
     background: #eef2ff;
     padding: 5px;
     border-radius: 12px;
@@ -258,6 +260,7 @@ body {
 }
 
 .auth-tab {
+    width: 100%;
     border: none;
     background: transparent;
     padding: 10px;
@@ -267,6 +270,7 @@ body {
     border-radius: 9px;
     cursor: pointer;
     transition: all 0.2s;
+    text-align: center;
 }
 
 .auth-tab.active {
