@@ -12,6 +12,7 @@ const examRoutes = require('./routes/examRoutes');
 const gradeRoutes = require('./routes/gradeRoutes');
 const scheduleRoutes = require('./routes/scheduleRoutes');
 const studyRoutes = require('./routes/studyRoutes');
+const absenceRoutes = require('./routes/absenceRoutes');
 
 const app = express();
 
@@ -37,6 +38,7 @@ app.use('/api/exams', examRoutes);
 app.use('/api/grades', gradeRoutes);
 app.use('/api/schedules', scheduleRoutes);
 app.use('/api/study', studyRoutes);
+app.use('/api/absences', absenceRoutes);
 
 // Test endpoint'i
 app.get('/api/health', (req, res) => {

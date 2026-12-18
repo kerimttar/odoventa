@@ -10,7 +10,7 @@
     <link rel="apple-touch-icon" href="/images/logo.png">
     <link rel="icon" type="image/png" href="/images/logo.png">
     <title>Odoventa | Kontrol Paneli</title>
-    <link rel="stylesheet" href="/css/style.css?v=10">
+    <link rel="stylesheet" href="/css/style.css?v=12">
 </head>
 <body>
     <div class="app-layout">
@@ -70,6 +70,9 @@
                     </div>
                 </div>
 
+                <!-- Devamsızlık Uyarı Alanı (Sınırına yaklaşan/aşan ders varsa otomatik görünür) -->
+                <div id="dashAbsenceAlerts" style="display: none; margin-bottom: 18px;"></div>
+
                 <div class="stats-grid">
                     <div class="stat-card card-primary">
                         <div class="stat-label">Toplam Ders</div>
@@ -90,6 +93,13 @@
                 </div>
 
                 <div class="dashboard-grid">
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h2 class="panel-title">Bugünün Dersleri</h2>
+                        </div>
+                        <div id="dashTodayScheduleList" class="assignment-list"></div>
+                    </div>
+
                     <div class="panel-card">
                         <div class="panel-header">
                             <h2 class="panel-title">Yaklaşan Sınavlar</h2>
@@ -252,7 +262,7 @@
                 <div class="calendar-header-bar">
                     <h2 id="calendarMonthTitle" class="panel-title">Aralık 2026</h2>
                     <div style="font-size: 0.82rem; color: var(--text-muted); font-weight: 600;">
-                        • Ödev Teslimleri &nbsp;&nbsp; • Sınav Tarihleri
+                        - Ödev Teslimleri &nbsp;&nbsp; • Sınav Tarihleri
                     </div>
                 </div>
 
@@ -394,8 +404,37 @@
                     <label for="courseColor">Ders Rengi</label>
                     <input type="color" id="courseColor" class="form-control" value="#6366f1" style="height: 44px; padding: 4px;">
                 </div>
+                <div class="form-group" id="courseMaxAbsenceGroup">
+                    <label for="courseMaxAbsences">Devamsızlık Sınırı (İsteğe Bağlı)</label>
+                    <input type="number" id="courseMaxAbsences" class="form-control" min="0" placeholder="Boş bırakılırsa: Sınır belirtilmedi">
+                </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline" onclick="closeModal('courseModal')">İptal</button>
+                    <button type="submit" class="btn btn-primary">Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- DEVAMSIZLIK MODAL -->
+    <div id="absenceModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h2 class="panel-title">Devamsızlık Ekle</h2>
+                <button type="button" class="modal-close" onclick="closeModal('absenceModal')">&times;</button>
+            </div>
+            <form id="absenceForm">
+                <input type="hidden" id="absenceCourseId">
+                <div class="form-group">
+                    <label for="absenceDate">Gitmediğin Tarih *</label>
+                    <input type="date" id="absenceDate" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label for="absenceNotes">Not (İsteğe Bağlı)</label>
+                    <input type="text" id="absenceNotes" class="form-control" placeholder="Örn: Sabah kalkamadım / Raporlu">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" onclick="closeModal('absenceModal')">İptal</button>
                     <button type="submit" class="btn btn-primary">Kaydet</button>
                 </div>
             </form>
@@ -597,7 +636,7 @@
         </div>
     </div>
 
-    <script src="/js/api.js"></script>
-    <script src="/js/dashboard.js?v=10"></script>
+    <script src="/js/api.js?v=12"></script>
+    <script src="/js/dashboard.js?v=12"></script>
 </body>
 </html>

@@ -108,9 +108,23 @@ document.querySelectorAll('.nav-item').forEach(btn => {
     });
 });
 
+// --- MODAL KAPATMA (Buton + Dışarı Tıklama + ESC Tuşu) ---
 function closeModal(modalId) {
-    document.getElementById(modalId).classList.remove('open');
+    const modal = document.getElementById(modalId);
+    if (modal) modal.classList.remove('open');
 }
+
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+    overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) overlay.classList.remove('open');
+    });
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open'));
+    }
+});
 
 function toDatetimeLocalInput(dateStr) {
     const dt = new Date(dateStr);
@@ -127,6 +141,19 @@ function formatDate(dateStr) {
         hour: '2-digit',
         minute: '2-digit'
     });
+}
+
+function formatShortDate(dateStr) {
+    const d = new Date(dateStr);
+    return d.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' });
+}
+
+function isUniversityUser() {
+    const user = api.getUser();
+    if (!user) return false;
+    if (user.is_university === true) return true;
+    const lvl = (user.education_level || '').toString().toLowerCase();
+    return lvl.includes('uni') || lvl.includes('üni');
 }
 
 function escapeHtml(text) {
@@ -194,16 +221,95 @@ function renderAssignmentCard(item, showActions = true) {
 // --- 1. DASHBOARD ---
 async function loadDashboard() {
     try {
-        const [data, exams] = await Promise.all([
+        const [data, exams, schedules, courses] = await Promise.all([
             api.get('/dashboard'),
-            api.get('/exams')
+            api.get('/exams'),
+            api.get('/schedules'),
+            api.get('/courses')
         ]);
+
+        allCourses = courses;
+        allSchedules = schedules;
 
         document.getElementById('statTotalCourses').textContent = data.stats.totalCourses;
         document.getElementById('statPending').textContent = data.stats.pendingAssignments;
         document.getElementById('statCompleted').textContent = data.stats.completedAssignments;
         document.getElementById('statOverdue').textContent = data.stats.overdueAssignments;
 
+        // Devamsızlık Uyarıları (Sınırına 1 kala sarı, ulaştı/geçti kırmızı)
+        const alertBox = document.getElementById('dashAbsenceAlerts');
+        if (alertBox) {
+            if (isUniversityUser()) {
+                const alerts = courses.filter(c => {
+                    if (c.max_absences === null || c.max_absences === undefined || c.max_absences === '') return false;
+                    const max = Number(c.max_absences);
+                    const used = Number(c.total_absences || 0);
+                    return used >= max - 1 && max >= 0 && used > 0;
+                });
+
+                if (alerts.length > 0) {
+                    alertBox.style.display = 'flex';
+                    alertBox.style.flexDirection = 'column';
+                    alertBox.style.gap = '8px';
+                    alertBox.innerHTML = alerts.map(c => {
+                        const used = Number(c.total_absences || 0);
+                        const max = Number(c.max_absences);
+                        const isDanger = used >= max;
+                        const bg = isDanger ? 'rgba(239, 68, 68, 0.14)' : 'rgba(245, 158, 11, 0.14)';
+                        const border = isDanger ? 'rgba(239, 68, 68, 0.45)' : 'rgba(245, 158, 11, 0.45)';
+                        const color = isDanger ? 'var(--danger)' : '#d97706';
+                        const msg = isDanger
+                            ? `Devamsızlık sınırına ulaştın/aştın! (${used} / ${max})`
+                            : `Devamsızlık sınırına sadece 1 hakkın kaldı! (${used} / ${max})`;
+
+                        return `
+                            <div style="background:${bg}; border:1px solid ${border}; color:${color}; padding:10px 14px; border-radius:10px; font-size:0.88rem; font-weight:600; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <span><strong>${escapeHtml(c.course_name)}:</strong> ${msg}</span>
+                                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.75rem;" onclick="document.querySelector('.nav-item[data-view=courses]').click()">Derslere Git</button>
+                            </div>
+                        `;
+                    }).join('');
+                } else {
+                    alertBox.style.display = 'none';
+                    alertBox.innerHTML = '';
+                }
+            } else {
+                alertBox.style.display = 'none';
+                alertBox.innerHTML = '';
+            }
+        }
+
+        // Bugünün Dersleri
+        const todayScheduleEl = document.getElementById('dashTodayScheduleList');
+        if (todayScheduleEl) {
+            const jsDay = new Date().getDay(); // 0=Pazar, 1=Pzt ... 6=Cmt
+            const dbDay = jsDay === 0 ? 7 : jsDay;
+            const todaySlots = schedules
+                .filter(s => Number(s.day_of_week) === dbDay)
+                .sort((a, b) => a.start_time.localeCompare(b.start_time));
+
+            if (todaySlots.length === 0) {
+                todayScheduleEl.innerHTML = `<div class="empty-state">Bugün programında ders yok, keyfine bak veya çalışma seansı başlat!</div>`;
+            } else {
+                todayScheduleEl.innerHTML = todaySlots.map(slot => `
+                    <div class="assignment-item" style="border-left: 4px solid ${slot.course_color};">
+                        <div class="assignment-left">
+                            <div>
+                                <div class="assignment-title">${escapeHtml(slot.course_name)}</div>
+                                <div class="badges-row">
+                                    <span class="badge" style="background: ${slot.course_color}25; color: ${slot.course_color};">
+                                        ${slot.start_time.slice(0, 5)} - ${slot.end_time.slice(0, 5)}
+                                    </span>
+                                    ${slot.classroom ? `<span class="due-text">${escapeHtml(slot.classroom)}</span>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            }
+        }
+
+        // Yaklaşan Sınavlar
         const now = new Date();
         const upcomingExams = exams.filter(ex => new Date(ex.exam_date) >= now).slice(0, 4);
         const dashExamsEl = document.getElementById('dashExamsList');
@@ -250,7 +356,7 @@ function renderList(containerId, items, emptyMessage) {
     container.innerHTML = items.map(item => renderAssignmentCard(item, false)).join('');
 }
 
-// --- 2. DERSLER ---
+// --- 2. DERSLER & DEVAMSIZLIK TAKİBİ ---
 async function loadCourses() {
     try {
         allCourses = await api.get('/courses');
@@ -262,21 +368,71 @@ async function loadCourses() {
             return;
         }
 
-        grid.innerHTML = allCourses.map(c => `
-            <div class="course-card" style="border-top-color: ${c.color};">
-                <div>
-                    ${c.course_code ? `<span class="course-code-badge">${escapeHtml(c.course_code)}</span>` : ''}
-                    <h3 class="course-title">${escapeHtml(c.course_name)}</h3>
-                    <div class="course-meta">
-                        Toplam ${c.total_assignments} ödev • ${c.pending_assignments} bekliyor
+        const showAbsence = isUniversityUser();
+
+        grid.innerHTML = allCourses.map(c => {
+            let absenceHtml = '';
+
+            if (showAbsence) {
+                const used = Number(c.total_absences || 0);
+                const hasLimit = c.max_absences !== null && c.max_absences !== undefined && c.max_absences !== '';
+                const max = hasLimit ? Number(c.max_absences) : null;
+                const dates = Array.isArray(c.absences) ? c.absences : [];
+
+                let statusColor = 'var(--text-muted)';
+                let statusText = 'Sınır belirtilmedi';
+                if (hasLimit && max > 0) {
+                    statusText = `${used} / ${max}`;
+                    if (used >= max) statusColor = 'var(--danger)';
+                    else if (used === max - 1) statusColor = 'var(--warning, #f59e0b)';
+                    else statusColor = 'var(--accent-emerald, #10b981)';
+                } else if (hasLimit && max === 0) {
+                    statusText = `${used} / 0`;
+                    statusColor = used > 0 ? 'var(--danger)' : 'var(--accent-emerald, #10b981)';
+                }
+
+                const datesHtml = dates.length > 0
+                    ? `<div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
+                        ${dates.map(ab => `
+                            <span class="badge" style="background: rgba(239,68,68,0.12); color: var(--danger); display:inline-flex; align-items:center; gap:4px;" title="${escapeHtml(ab.notes || '')}">
+                                ${formatShortDate(ab.absence_date)}
+                                <button type="button" onclick="deleteAbsence(${ab.id})" style="border:none; background:none; color:inherit; cursor:pointer; font-weight:700; padding:0 2px;">&times;</button>
+                            </span>
+                        `).join('')}
+                       </div>`
+                    : `<div style="font-size:0.78rem; color:var(--text-muted); margin-top:6px;">Devamsızlık kaydı yok</div>`;
+
+                absenceHtml = `
+                    <div style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(148,163,184,0.2);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                            <div style="font-size:0.84rem; font-weight:600;">
+                                Devamsızlık: <span style="color:${statusColor};">${hasLimit ? statusText : used}</span>
+                                ${!hasLimit ? `<span style="font-size:0.75rem; color:var(--text-muted); font-weight:400;">(${statusText})</span>` : ''}
+                            </div>
+                            <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.75rem;" onclick="openAbsenceModal(${c.id})">+ Ekle</button>
+                        </div>
+                        ${datesHtml}
+                    </div>
+                `;
+            }
+
+            return `
+                <div class="course-card" style="border-top-color: ${c.color};">
+                    <div>
+                        ${c.course_code ? `<span class="course-code-badge">${escapeHtml(c.course_code)}</span>` : ''}
+                        <h3 class="course-title">${escapeHtml(c.course_name)}</h3>
+                        <div class="course-meta">
+                            Toplam ${c.total_assignments} ödev • ${c.pending_assignments} bekliyor
+                        </div>
+                        ${absenceHtml}
+                    </div>
+                    <div class="course-actions">
+                        <button class="btn btn-outline btn-sm" onclick="editCourse(${c.id})">Düzenle</button>
+                        <button class="btn btn-danger-ghost btn-sm" onclick="deleteCourse(${c.id})">Sil</button>
                     </div>
                 </div>
-                <div class="course-actions">
-                    <button class="btn btn-outline btn-sm" onclick="editCourse(${c.id})">Düzenle</button>
-                    <button class="btn btn-danger-ghost btn-sm" onclick="deleteCourse(${c.id})">Sil</button>
-                </div>
-            </div>
-        `).join('');
+            `;
+        }).join('');
     } catch (err) {
         console.error(err);
     }
@@ -314,16 +470,25 @@ function requireCourseCheck() {
 
 function openCourseModal(course = null) {
     document.getElementById('courseForm').reset();
+    const absGroup = document.getElementById('courseMaxAbsenceGroup');
+    if (absGroup) {
+        absGroup.style.display = isUniversityUser() ? 'block' : 'none';
+    }
+
     if (course) {
         document.getElementById('courseModalTitle').textContent = 'Dersi Düzenle';
         document.getElementById('courseId').value = course.id;
         document.getElementById('courseCode').value = course.course_code || '';
         document.getElementById('courseName').value = course.course_name;
         document.getElementById('courseColor').value = course.color || '#6366f1';
+        const maxEl = document.getElementById('courseMaxAbsences');
+        if (maxEl) maxEl.value = (course.max_absences !== null && course.max_absences !== undefined) ? course.max_absences : '';
     } else {
         document.getElementById('courseModalTitle').textContent = 'Yeni Ders Ekle';
         document.getElementById('courseId').value = '';
         document.getElementById('courseColor').value = '#6366f1';
+        const maxEl = document.getElementById('courseMaxAbsences');
+        if (maxEl) maxEl.value = '';
     }
     document.getElementById('courseModal').classList.add('open');
 }
@@ -336,10 +501,14 @@ function editCourse(id) {
 document.getElementById('courseForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = document.getElementById('courseId').value;
+    const maxAbsInput = document.getElementById('courseMaxAbsences');
+    const maxVal = maxAbsInput ? maxAbsInput.value.trim() : '';
+
     const payload = {
         course_code: document.getElementById('courseCode').value,
         course_name: document.getElementById('courseName').value,
-        color: document.getElementById('courseColor').value
+        color: document.getElementById('courseColor').value,
+        max_absences: maxVal === '' ? null : Number(maxVal)
     };
 
     try {
@@ -357,6 +526,43 @@ async function deleteCourse(id) {
     if (!confirm('Bu dersi silersen derse ait tüm ödev, sınav ve notlar da silinecek. Emin misin?')) return;
     try {
         await api.delete(`/courses/${id}`);
+        await loadCourses();
+        loadDashboard();
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+// --- DEVAMSIZLIK İŞLEMLERİ ---
+function openAbsenceModal(courseId) {
+    document.getElementById('absenceForm').reset();
+    document.getElementById('absenceCourseId').value = courseId;
+    document.getElementById('absenceDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('absenceModal').classList.add('open');
+}
+
+document.getElementById('absenceForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const payload = {
+        course_id: document.getElementById('absenceCourseId').value,
+        absence_date: document.getElementById('absenceDate').value,
+        notes: document.getElementById('absenceNotes').value
+    };
+
+    try {
+        await api.post('/absences', payload);
+        closeModal('absenceModal');
+        await loadCourses();
+        loadDashboard();
+    } catch (err) {
+        alert(err.message);
+    }
+});
+
+async function deleteAbsence(id) {
+    if (!confirm('Bu devamsızlık kaydını silmek istiyor musun?')) return;
+    try {
+        await api.delete(`/absences/${id}`);
         await loadCourses();
         loadDashboard();
     } catch (err) {
@@ -817,6 +1023,7 @@ document.getElementById('scheduleForm').addEventListener('submit', async (e) => 
         else await api.post('/schedules', payload);
         closeModal('scheduleModal');
         loadSchedule();
+        loadDashboard();
     } catch (err) {
         alert(err.message);
     }
@@ -826,6 +1033,7 @@ async function deleteSchedule(id) {
     try {
         await api.delete(`/schedules/${id}`);
         loadSchedule();
+        loadDashboard();
     } catch (err) {
         alert(err.message);
     }
@@ -1378,6 +1586,8 @@ document.getElementById('profileUpdateForm').addEventListener('submit', async (e
         document.getElementById('sidebarUserName').textContent = res.user.full_name;
         document.getElementById('sidebarUserLevel').textContent = res.user.education_level;
         updateWelcomeBanner();
+        loadCourses();
+        loadDashboard();
 
         msgEl.textContent = res.message;
         msgEl.style.display = 'block';
