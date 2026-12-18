@@ -31,8 +31,13 @@ router.post('/', async (req, res) => {
         return res.status(400).json({ error: 'Ders, sınav/ödev adı ve puan zorunludur.' });
     }
 
+    const numericScore = Number(score);
+    if (isNaN(numericScore) || numericScore < 0 || numericScore > 100) {
+        return res.status(400).json({ error: 'Puan 0 ile 100 arasında olmalıdır.' });
+    }
+
     const numericWeight = weight !== undefined && weight !== '' ? Number(weight) : 100;
-    if (numericWeight <= 0 || numericWeight > 100) {
+    if (isNaN(numericWeight) || numericWeight <= 0 || numericWeight > 100) {
         return res.status(400).json({ error: 'Etki yüzdesi 1 ile 100 arasında olmalıdır.' });
     }
 
@@ -65,7 +70,7 @@ router.post('/', async (req, res) => {
                 req.user.id,
                 course_id,
                 title.trim(),
-                Number(score),
+                numericScore,
                 numericWeight
             ]
         );
@@ -84,8 +89,13 @@ router.put('/:id', async (req, res) => {
         return res.status(400).json({ error: 'Ders, sınav/ödev adı ve puan zorunludur.' });
     }
 
+    const numericScore = Number(score);
+    if (isNaN(numericScore) || numericScore < 0 || numericScore > 100) {
+        return res.status(400).json({ error: 'Puan 0 ile 100 arasında olmalıdır.' });
+    }
+
     const numericWeight = weight !== undefined && weight !== '' ? Number(weight) : 100;
-    if (numericWeight <= 0 || numericWeight > 100) {
+    if (isNaN(numericWeight) || numericWeight <= 0 || numericWeight > 100) {
         return res.status(400).json({ error: 'Etki yüzdesi 1 ile 100 arasında olmalıdır.' });
     }
 
@@ -118,7 +128,7 @@ router.put('/:id', async (req, res) => {
             [
                 course_id,
                 title.trim(),
-                Number(score),
+                numericScore,
                 numericWeight,
                 req.params.id,
                 req.user.id

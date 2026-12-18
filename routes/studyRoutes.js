@@ -48,6 +48,17 @@ router.post('/', async (req, res) => {
     }
 
     try {
+        // Seçilen ders gerçekten bu kullanıcıya mı ait kontrol et
+        if (course_id) {
+            const courseCheck = await db.query(
+                'SELECT id FROM courses WHERE id = $1 AND user_id = $2',
+                [course_id, req.user.id]
+            );
+            if (courseCheck.rows.length === 0) {
+                return res.status(403).json({ error: 'Geçersiz ders seçimi.' });
+            }
+        }
+
         const result = await db.query(
             `INSERT INTO study_sessions (user_id, course_id, duration_minutes, study_date, notes)
              VALUES ($1, $2, $3, COALESCE($4, CURRENT_DATE), $5)
