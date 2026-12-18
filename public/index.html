@@ -56,7 +56,7 @@
             </div>
         </section>
 
-        <!-- SAĞ TARAF: GİRİŞ & KAYIT FORMU -->
+        <!-- SAĞ TARAF: GİRİŞ, KAYIT & ŞİFRE SIFIRLAMA FORMU -->
         <section class="auth-form-side">
             <div class="auth-card">
                 <h2 id="authHeading" style="font-size: 1.45rem; font-weight: 800; margin-bottom: 6px;">Tekrar Hoş Geldin</h2>
@@ -64,7 +64,7 @@
                     Hesabına giriş yap ve bugünkü ödevlerini kontrol et.
                 </p>
 
-                <div class="auth-tabs">
+                <div class="auth-tabs" id="authTabs">
                     <button type="button" class="auth-tab active" id="tabLogin">Giriş Yap</button>
                     <button type="button" class="auth-tab" id="tabRegister">Kayıt Ol</button>
                 </div>
@@ -72,7 +72,7 @@
                 <div id="authError" class="alert-error"></div>
                 <div id="authSuccess" class="alert-success"></div>
 
-                <!-- GİRİŞ FORMU -->
+                <!-- 1. GİRİŞ FORMU -->
                 <form id="loginForm">
                     <div class="form-group">
                         <label for="loginEmail">E-posta Adresi</label>
@@ -83,17 +83,14 @@
                         <input type="password" id="loginPassword" class="form-control" placeholder="••••••••" required>
                     </div>
                     <div style="display: flex; justify-content: flex-end; margin-bottom: 14px;">
-                        <button type="button" class="forgot-link-btn" onclick="document.getElementById('forgotHelpBox').classList.toggle('open')">
+                        <button type="button" class="forgot-link-btn" id="btnShowForgot">
                             Şifreni mi unuttun?
                         </button>
-                    </div>
-                    <div id="forgotHelpBox" class="forgot-help-box">
-                        Güvenlik nedeniyle şifreler veritabanında şifrelenmiş (hash) olarak saklanır. Şifreni unuttuysan yeni bir hesap oluşturabilir veya sistem yöneticisiyle iletişime geçebilirsin.
                     </div>
                     <button type="submit" class="btn btn-primary btn-block">Panele Giriş Yap</button>
                 </form>
 
-                <!-- KAYIT FORMU -->
+                <!-- 2. KAYIT FORMU -->
                 <form id="registerForm" style="display: none;">
                     <div class="form-group">
                         <label for="regName">Ad Soyad</label>
@@ -116,13 +113,55 @@
                         <label for="regPassword">Şifre (En az 6 karakter)</label>
                         <input type="password" id="regPassword" class="form-control" placeholder="••••••••" minlength="6" required>
                     </div>
+                    <div class="form-group" style="display: flex; align-items: flex-start; gap: 10px; margin-bottom: 16px;">
+                        <input type="checkbox" id="regKvkk" required style="margin-top: 3px; width: 16px; height: 16px; cursor: pointer;">
+                        <label for="regKvkk" style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.4; margin: 0; font-weight: 400;">
+                            <a href="/kvkk.html" target="_blank" style="color: #818cf8; text-decoration: underline;">KVKK Aydınlatma Metni</a>'ni, Gizlilik Politikası'nı ve Kullanım Koşulları'nı okudum, kabul ediyorum.
+                        </label>
+                    </div>
                     <button type="submit" class="btn btn-primary btn-block">Ücretsiz Hesap Oluştur</button>
                 </form>
+
+                <!-- 3. ŞİFREMİ UNUTTUM FORMU (6 Haneli Kod İste) -->
+                <form id="forgotForm" style="display: none;">
+                    <div class="form-group">
+                        <label for="forgotEmail">Kayıtlı E-posta Adresi</label>
+                        <input type="email" id="forgotEmail" class="form-control" placeholder="ornek@ogrenci.com" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block" id="btnSendCode">Doğrulama Kodu Gönder</button>
+                    <div style="text-align: center; margin-top: 14px;">
+                        <button type="button" class="forgot-link-btn" id="btnBackToLogin1">&larr; Giriş ekranına dön</button>
+                    </div>
+                </form>
+
+                <!-- 4. YENİ ŞİFRE BELİRLEME FORMU (6 Haneli Kod + Yeni Şifre) -->
+                <form id="resetForm" style="display: none;">
+                    <div class="form-group">
+                        <label for="resetEmailDisplay">E-posta Adresi</label>
+                        <input type="email" id="resetEmailDisplay" class="form-control" readonly style="opacity: 0.7;">
+                    </div>
+                    <div class="form-group">
+                        <label for="resetCode">6 Haneli Doğrulama Kodu</label>
+                        <input type="text" id="resetCode" class="form-control" placeholder="123456" maxlength="6" inputmode="numeric" required style="letter-spacing: 4px; font-weight: 700; text-align: center;">
+                    </div>
+                    <div class="form-group">
+                        <label for="resetNewPassword">Yeni Şifre (En az 6 karakter)</label>
+                        <input type="password" id="resetNewPassword" class="form-control" placeholder="••••••••" minlength="6" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block" id="btnResetPassword">Şifremi Güncelle</button>
+                    <div style="text-align: center; margin-top: 14px;">
+                        <button type="button" class="forgot-link-btn" id="btnBackToLogin2">&larr; Giriş ekranına dön</button>
+                    </div>
+                </form>
+
+                <div style="text-align: center; margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.08); font-size: 0.76rem; color: var(--text-muted);">
+                    <a href="/kvkk.html" target="_blank" style="color: var(--text-muted); text-decoration: none;">KVKK Aydınlatma Metni & Gizlilik</a>
+                </div>
             </div>
         </section>
     </div>
 
     <script src="/js/api.js"></script>
-    <script src="/js/auth.js?v=3"></script>
+    <script src="/js/auth.js?v=4"></script>
 </body>
 </html>

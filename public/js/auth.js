@@ -76,10 +76,13 @@ function resetAutoSlide() {
 renderDots();
 
 // --- FORM SEKME VE İŞLEMLERİ ---
+const authTabs = document.getElementById('authTabs');
 const tabLogin = document.getElementById('tabLogin');
 const tabRegister = document.getElementById('tabRegister');
 const loginForm = document.getElementById('loginForm');
 const registerForm = document.getElementById('registerForm');
+const forgotForm = document.getElementById('forgotForm');
+const resetForm = document.getElementById('resetForm');
 const authError = document.getElementById('authError');
 const authSuccess = document.getElementById('authSuccess');
 const authHeading = document.getElementById('authHeading');
@@ -102,11 +105,19 @@ function hideAlerts() {
     authSuccess.style.display = 'none';
 }
 
+function hideAllForms() {
+    loginForm.style.display = 'none';
+    registerForm.style.display = 'none';
+    forgotForm.style.display = 'none';
+    resetForm.style.display = 'none';
+}
+
 function switchToLogin(prefillEmail = '') {
+    hideAllForms();
+    if (authTabs) authTabs.style.display = 'flex';
     tabLogin.classList.add('active');
     tabRegister.classList.remove('active');
     loginForm.style.display = 'block';
-    registerForm.style.display = 'none';
     authHeading.textContent = 'Tekrar Hoş Geldin';
     authSubheading.textContent = 'Hesabına giriş yap ve bugünkü ödevlerini kontrol et.';
     if (prefillEmail) {
@@ -121,15 +132,37 @@ tabLogin.addEventListener('click', () => {
 });
 
 tabRegister.addEventListener('click', () => {
+    hideAllForms();
+    if (authTabs) authTabs.style.display = 'flex';
     tabRegister.classList.add('active');
     tabLogin.classList.remove('active');
     registerForm.style.display = 'block';
-    loginForm.style.display = 'none';
     authHeading.textContent = 'Aramıza Katıl';
     authSubheading.textContent = 'Ücretsiz hesabını oluştur, derslerini ve ödevlerini düzene sok.';
     hideAlerts();
 });
 
+// Şifremi Unuttum Ekranına Geçiş
+document.getElementById('btnShowForgot').addEventListener('click', () => {
+    hideAllForms();
+    hideAlerts();
+    if (authTabs) authTabs.style.display = 'none';
+    forgotForm.style.display = 'block';
+    authHeading.textContent = 'Şifreni mi Unuttun?';
+    authSubheading.textContent = 'Kayıtlı e-posta adresine 6 haneli doğrulama kodu göndereceğiz.';
+});
+
+document.getElementById('btnBackToLogin1').addEventListener('click', () => {
+    switchToLogin();
+    hideAlerts();
+});
+
+document.getElementById('btnBackToLogin2').addEventListener('click', () => {
+    switchToLogin();
+    hideAlerts();
+});
+
+// 1. Giriş Yap
 loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     hideAlerts();
@@ -146,6 +179,7 @@ loginForm.addEventListener('submit', async (e) => {
     }
 });
 
+// 2. Kayıt Ol
 registerForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     hideAlerts();
@@ -154,6 +188,12 @@ registerForm.addEventListener('submit', async (e) => {
     const email = document.getElementById('regEmail').value;
     const education_level = document.getElementById('regLevel').value;
     const password = document.getElementById('regPassword').value;
+    const kvkkChecked = document.getElementById('regKvkk').checked;
+
+    if (!kvkkChecked) {
+        showError('Devam etmek için KVKK Aydınlatma Metni ve kullanım koşullarını onaylamalısın.');
+        return;
+    }
 
     try {
         await api.post('/auth/register', {
@@ -168,5 +208,58 @@ registerForm.addEventListener('submit', async (e) => {
         showSuccess('Kayıt başarıyla tamamlandı! Şimdi şifrenle giriş yapabilirsin.');
     } catch (err) {
         showError(err.message);
+    }
+});
+
+// 3. 6 Haneli Doğrulama Kodu İste
+forgotForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    hideAlerts();
+
+    const btn = document.getElementById('btnSendCode');
+    const email = document.getElementById('forgotEmail').value.trim();
+
+    btn.disabled = true;
+    btn.textContent = 'Gönderiliyor...';
+
+    try {
+        const data = await api.post('/auth/forgot-password', { email });
+        hideAllForms();
+        resetForm.style.display = 'block';
+        document.getElementById('resetEmailDisplay').value = email;
+        authHeading.textContent = 'Doğrulama Kodu';
+        authSubheading.textContent = 'E-posta adresine gelen 6 haneli kodu ve yeni şifreni gir.';
+        showSuccess(data.message || '6 haneli kod e-posta adresine gönderildi.');
+    } catch (err) {
+        showError(err.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Doğrulama Kodu Gönder';
+    }
+});
+
+// 4. 6 Haneli Kod ile Şifreyi Güncelle
+resetForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    hideAlerts();
+
+    const btn = document.getElementById('btnResetPassword');
+    const email = document.getElementById('resetEmailDisplay').value.trim();
+    const code = document.getElementById('resetCode').value.trim();
+    const new_password = document.getElementById('resetNewPassword').value;
+
+    btn.disabled = true;
+    btn.textContent = 'Güncelleniyor...';
+
+    try {
+        const data = await api.post('/auth/reset-password', { email, code, new_password });
+        resetForm.reset();
+        switchToLogin(email);
+        showSuccess(data.message || 'Şifren başarıyla güncellendi! Şimdi giriş yapabilirsin.');
+    } catch (err) {
+        showError(err.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Şifremi Güncelle';
     }
 });

@@ -1,10 +1,20 @@
 const express = require('express');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
+const nodemailer = require('nodemailer');
 const db = require('../config/db');
 const authMiddleware = require('../middleware/authMiddleware');
 
 const router = express.Router();
+
+// Mail gönderici (Gmail App Password)
+const transporter = nodemailer.createTransport({
+    service: 'gmail',
+    auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS
+    }
+});
 
 // 1. Kayıt Olma: POST /api/auth/register
 router.post('/register', async (req, res) => {
@@ -173,7 +183,104 @@ router.put('/password', authMiddleware, async (req, res) => {
     }
 });
 
-// 6. Hesabı Kalıcı Olarak Sil (Transaction + Alt Tablo Temizliği): POST /api/auth/delete-account
+// 6. Şifremi Unuttum (6 Haneli Kod Gönder): POST /api/auth/forgot-password
+router.post('/forgot-password', async (req, res) => {
+    const { email } = req.body;
+    if (!email) {
+        return res.status(400).json({ error: 'E-posta adresi zorunludur.' });
+    }
+
+    const cleanEmail = email.toLowerCase().trim();
+
+    try {
+        const userResult = await db.query('SELECT id, full_name FROM users WHERE email = $1', [cleanEmail]);
+        if (userResult.rows.length === 0) {
+            return res.status(404).json({ error: 'Bu e-posta adresine kayıtlı kullanıcı bulunamadı.' });
+        }
+
+        const code = Math.floor(100000 + Math.random() * 900000).toString();
+        const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 dakika geçerli
+
+        await db.query(
+            'UPDATE users SET reset_token = $1, reset_token_expires = $2 WHERE email = $3',
+            [code, expiresAt, cleanEmail]
+        );
+
+        await transporter.sendMail({
+            from: `"Odoventa" <${process.env.EMAIL_USER}>`,
+            to: cleanEmail,
+            subject: 'Odoventa - Şifre Sıfırlama Kodunuz',
+            html: `
+                <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #131129; color: #ffffff; border-radius: 12px;">
+                    <h2 style="margin-top: 0; color: #818cf8;">Odoventa Şifre Sıfırlama</h2>
+                    <p>Merhaba ${userResult.rows[0].full_name},</p>
+                    <p>Şifreni sıfırlamak için 6 haneli doğrulama kodun aşağıdadır:</p>
+                    <div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; text-align: center; padding: 16px; margin: 20px 0; background: rgba(255,255,255,0.08); border-radius: 8px; color: #a5b4fc;">
+                        ${code}
+                    </div>
+                    <p style="font-size: 13px; color: #94a3b8;">Bu kod 15 dakika boyunca geçerlidir. Eğer bu talebi sen yapmadıysan bu e-postayı görmezden gelebilirsin.</p>
+                </div>
+            `
+        });
+
+        res.json({ message: '6 haneli doğrulama kodu e-posta adresine gönderildi.' });
+    } catch (error) {
+        console.error('Forgot password hatası:', error);
+        res.status(500).json({ error: 'E-posta gönderilirken bir hata oluştu.' });
+    }
+});
+
+// 7. 6 Haneli Kod ile Şifre Sıfırla: POST /api/auth/reset-password
+router.post('/reset-password', async (req, res) => {
+    const { email, code, new_password } = req.body;
+
+    if (!email || !code || !new_password) {
+        return res.status(400).json({ error: 'E-posta, doğrulama kodu ve yeni şifre zorunludur.' });
+    }
+
+    if (new_password.length < 6) {
+        return res.status(400).json({ error: 'Yeni şifre en az 6 karakter olmalıdır.' });
+    }
+
+    try {
+        const cleanEmail = email.toLowerCase().trim();
+        const result = await db.query(
+            `SELECT id, reset_token, reset_token_expires 
+             FROM users 
+             WHERE email = $1`,
+            [cleanEmail]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+        }
+
+        const user = result.rows[0];
+
+        if (!user.reset_token || user.reset_token !== code.trim()) {
+            return res.status(400).json({ error: 'Doğrulama kodu hatalı.' });
+        }
+
+        if (!user.reset_token_expires || new Date() > new Date(user.reset_token_expires)) {
+            return res.status(400).json({ error: 'Doğrulama kodunun süresi dolmuş. Lütfen yeni kod isteyin.' });
+        }
+
+        const newHash = await bcrypt.hash(new_password, 10);
+        await db.query(
+            `UPDATE users 
+             SET password_hash = $1, reset_token = NULL, reset_token_expires = NULL 
+             WHERE id = $2`,
+            [newHash, user.id]
+        );
+
+        res.json({ message: 'Şifreniz başarıyla sıfırlandı! Şimdi giriş yapabilirsiniz.' });
+    } catch (error) {
+        console.error('Reset password hatası:', error);
+        res.status(500).json({ error: 'Sunucu hatası oluştu.' });
+    }
+});
+
+// 8. Hesabı Kalıcı Olarak Sil (Transaction + Alt Tablo Temizliği): POST /api/auth/delete-account
 router.post('/delete-account', authMiddleware, async (req, res) => {
     const { password } = req.body;
 
