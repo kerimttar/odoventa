@@ -1,13 +1,50 @@
 const express = require('express');
+const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
+const rateLimit = require('express-rate-limit');
 const db = require('../config/db');
 const authMiddleware = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
+// HTML karakterlerini temizleme (Mail XSS / HTML Injection koruması)
+function escapeHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+// --- RATE LIMITER AYARLARI ---
+const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 dakika
+    max: 15, // 15 dakikada en fazla 15 deneme
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Çok fazla deneme yaptınız. Lütfen 15 dakika sonra tekrar deneyin.' }
+});
+
+const forgotPasswordLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 dakika
+    max: 5, // Brevo kotasını ve spam'i korumak için en fazla 5 kod talebi
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Çok fazla doğrulama kodu istediniz. Lütfen 15 dakika sonra tekrar deneyin.' }
+});
+
+const resetPasswordLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 dakika
+    max: 5, // 6 haneli koda brute-force denemesini engeller
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Çok fazla hatalı kod denemesi. Lütfen 15 dakika sonra tekrar deneyin.' }
+});
+
 // 1. Kayıt Olma: POST /api/auth/register
-router.post('/register', async (req, res) => {
+router.post('/register', authLimiter, async (req, res) => {
     const { full_name, email, password, education_level } = req.body;
 
     if (!full_name || !email || !password) {
@@ -19,7 +56,8 @@ router.post('/register', async (req, res) => {
     }
 
     try {
-        const existingUser = await db.query('SELECT id FROM users WHERE email = $1', [email.toLowerCase().trim()]);
+        const cleanEmail = email.toLowerCase().trim();
+        const existingUser = await db.query('SELECT id FROM users WHERE email = $1', [cleanEmail]);
         if (existingUser.rows.length > 0) {
             return res.status(409).json({ error: 'Bu e-posta adresi zaten kayıtlı.' });
         }
@@ -31,7 +69,7 @@ router.post('/register', async (req, res) => {
             `INSERT INTO users (full_name, email, password_hash, education_level)
              VALUES ($1, $2, $3, $4)
              RETURNING id, full_name, email, education_level, created_at`,
-            [full_name.trim(), email.toLowerCase().trim(), password_hash, education_level || 'universite']
+            [full_name.trim(), cleanEmail, password_hash, education_level || 'universite']
         );
 
         const user = newUser.rows[0];
@@ -54,7 +92,7 @@ router.post('/register', async (req, res) => {
 });
 
 // 2. Giriş Yapma: POST /api/auth/login
-router.post('/login', async (req, res) => {
+router.post('/login', authLimiter, async (req, res) => {
     const { email, password } = req.body;
 
     if (!email || !password) {
@@ -174,21 +212,24 @@ router.put('/password', authMiddleware, async (req, res) => {
 });
 
 // 6. Şifremi Unuttum (6 Haneli Kod Gönder - Brevo HTTP API): POST /api/auth/forgot-password
-router.post('/forgot-password', async (req, res) => {
+router.post('/forgot-password', forgotPasswordLimiter, async (req, res) => {
     const { email } = req.body;
     if (!email) {
         return res.status(400).json({ error: 'E-posta adresi zorunludur.' });
     }
 
     const cleanEmail = email.toLowerCase().trim();
+    const genericMessage = 'Eğer bu e-posta adresi sistemimizde kayıtlıysa, 6 haneli doğrulama kodu gönderilmiştir.';
 
     try {
         const userResult = await db.query('SELECT id, full_name FROM users WHERE email = $1', [cleanEmail]);
         if (userResult.rows.length === 0) {
-            return res.status(404).json({ error: 'Bu e-posta adresine kayıtlı kullanıcı bulunamadı.' });
+            // Kullanıcı enumerasyonunu önlemek için her zaman aynı mesajı döndür
+            return res.json({ message: genericMessage });
         }
 
-        const code = Math.floor(100000 + Math.random() * 900000).toString();
+        const safeName = escapeHtml(userResult.rows[0].full_name);
+        const code = crypto.randomInt(100000, 1000000).toString();
         const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 dakika geçerli
 
         await db.query(
@@ -210,7 +251,7 @@ router.post('/forgot-password', async (req, res) => {
                 htmlContent: `
                     <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #131129; color: #ffffff; border-radius: 12px;">
                         <h2 style="margin-top: 0; color: #818cf8;">Odoventa Şifre Sıfırlama</h2>
-                        <p>Merhaba ${userResult.rows[0].full_name},</p>
+                        <p>Merhaba ${safeName},</p>
                         <p>Şifreni sıfırlamak için 6 haneli doğrulama kodun aşağıdadır:</p>
                         <div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; text-align: center; padding: 16px; margin: 20px 0; background: rgba(255,255,255,0.08); border-radius: 8px; color: #a5b4fc;">
                             ${code}
@@ -227,7 +268,7 @@ router.post('/forgot-password', async (req, res) => {
             return res.status(500).json({ error: 'E-posta gönderilirken bir hata oluştu.' });
         }
 
-        res.json({ message: '6 haneli doğrulama kodu e-posta adresine gönderildi.' });
+        res.json({ message: genericMessage });
     } catch (error) {
         console.error('Forgot password hatası:', error);
         res.status(500).json({ error: 'E-posta gönderilirken bir hata oluştu.' });
@@ -235,7 +276,7 @@ router.post('/forgot-password', async (req, res) => {
 });
 
 // 7. 6 Haneli Kod ile Şifre Sıfırla: POST /api/auth/reset-password
-router.post('/reset-password', async (req, res) => {
+router.post('/reset-password', resetPasswordLimiter, async (req, res) => {
     const { email, code, new_password } = req.body;
 
     if (!email || !code || !new_password) {
@@ -256,13 +297,13 @@ router.post('/reset-password', async (req, res) => {
         );
 
         if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+            return res.status(400).json({ error: 'E-posta veya doğrulama kodu hatalı.' });
         }
 
         const user = result.rows[0];
 
         if (!user.reset_token || user.reset_token !== code.trim()) {
-            return res.status(400).json({ error: 'Doğrulama kodu hatalı.' });
+            return res.status(400).json({ error: 'E-posta veya doğrulama kodu hatalı.' });
         }
 
         if (!user.reset_token_expires || new Date() > new Date(user.reset_token_expires)) {

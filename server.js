@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
 const path = require('path');
 require('dotenv').config();
 
@@ -14,9 +15,17 @@ const studyRoutes = require('./routes/studyRoutes');
 
 const app = express();
 
+// Render reverse proxy arkasında IP bazlı rate limit'in doğru çalışması için
+app.set('trust proxy', 1);
+
+// Güvenlik başlıkları (inline script/fontların bozulmaması için CSP kapalı)
+app.use(helmet({
+    contentSecurityPolicy: false
+}));
+
 // Middleware'ler
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '10kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // API Rotaları
