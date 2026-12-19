@@ -15,7 +15,7 @@
     <link rel="apple-touch-icon" href="/images/logo.png">
     <link rel="icon" type="image/png" href="/images/logo.png">
     <title>Odoventa | Öğrenci Akademik Kontrol Paneli</title>
-    <link rel="stylesheet" href="/css/style.css?v=12">
+    <link rel="stylesheet" href="/css/style.css?v=16">
 </head>
 <body>
     <div class="auth-split">
@@ -35,7 +35,10 @@
 
                 <div class="info-slider-card">
                     <div class="slider-header">
-                        <span class="slider-tag" id="sliderTag">ÇALIŞMA İPUCU</span>
+                        <div class="slider-meta">
+                            <span class="slider-tag" id="sliderTag">ÇALIŞMA İPUCU</span>
+                            <span class="slider-counter" id="sliderCounter">1/4</span>
+                        </div>
                         <div class="slider-controls">
                             <button type="button" class="slider-btn" id="prevSlide" title="Önceki">&lsaquo;</button>
                             <button type="button" class="slider-btn" id="nextSlide" title="Sonraki">&rsaquo;</button>
@@ -50,13 +53,22 @@
             </div>
 
             <div class="showcase-footer">
-                <span>• Renkli Ders Yönetimi</span>
-                <span>• Akıllı Önceliklendirme</span>
-                <span>• Sınav & Not Takibi</span>
+                <span class="showcase-feature-item">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                    Renkli Ders Yönetimi
+                </span>
+                <span class="showcase-feature-item">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                    Akıllı Önceliklendirme
+                </span>
+                <span class="showcase-feature-item">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                    Sınav &amp; Not Takibi
+                </span>
             </div>
         </section>
 
-        <!-- SAĞ TARAF: GİRİŞ, KAYIT & ŞİFRE SIFIRLAMA FORMU -->
+        <!-- SAĞ TARAF: GİRİŞ, KAYIT, DOĞRULAMA & ŞİFRE SIFIRLAMA FORMU -->
         <section class="auth-form-side">
             <div class="auth-card">
                 <h2 id="authHeading" style="font-size: 1.45rem; font-weight: 800; margin-bottom: 6px;">Tekrar Hoş Geldin</h2>
@@ -69,36 +81,45 @@
                     <button type="button" class="auth-tab" id="tabRegister">Kayıt Ol</button>
                 </div>
 
-                <div id="authError" class="alert-error"></div>
-                <div id="authSuccess" class="alert-success"></div>
+                <div id="authError" class="alert-error" role="alert"></div>
+                <div id="authSuccess" class="alert-success" role="status"></div>
 
                 <!-- 1. GİRİŞ FORMU -->
-                <form id="loginForm">
+                <form id="loginForm" novalidate>
                     <div class="form-group">
                         <label for="loginEmail">E-posta Adresi</label>
-                        <input type="email" id="loginEmail" class="form-control" placeholder="ornek@ogrenci.com" required>
+                        <input type="email" id="loginEmail" class="form-control" placeholder="ornek@ogrenci.com" autocomplete="email">
                     </div>
                     <div class="form-group">
                         <label for="loginPassword">Şifre</label>
-                        <input type="password" id="loginPassword" class="form-control" placeholder="••••••••" required>
+                        <div class="password-wrapper">
+                            <input type="password" id="loginPassword" class="form-control" placeholder="••••••••" autocomplete="current-password">
+                            <button type="button" class="toggle-password-btn" data-target="loginPassword" aria-label="Şifreyi göster" title="Şifreyi göster/gizle">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                            </button>
+                        </div>
                     </div>
-                    <div style="display: flex; justify-content: flex-end; margin-bottom: 14px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+                        <label for="rememberMe" style="display: flex; align-items: center; gap: 7px; font-size: 0.82rem; color: var(--text-muted); cursor: pointer; margin: 0; font-weight: 400;">
+                            <input type="checkbox" id="rememberMe" checked style="width: 15px; height: 15px; cursor: pointer;">
+                            Beni hatırla
+                        </label>
                         <button type="button" class="forgot-link-btn" id="btnShowForgot">
                             Şifreni mi unuttun?
                         </button>
                     </div>
-                    <button type="submit" class="btn btn-primary btn-block">Panele Giriş Yap</button>
+                    <button type="submit" class="btn btn-primary btn-block" id="btnLoginSubmit">Panele Giriş Yap</button>
                 </form>
 
                 <!-- 2. KAYIT FORMU -->
-                <form id="registerForm" style="display: none;">
+                <form id="registerForm" style="display: none;" novalidate>
                     <div class="form-group">
                         <label for="regName">Ad Soyad</label>
-                        <input type="text" id="regName" class="form-control" placeholder="Adın Soyadın" required>
+                        <input type="text" id="regName" class="form-control" placeholder="Adın Soyadın" autocomplete="name">
                     </div>
                     <div class="form-group">
                         <label for="regEmail">E-posta Adresi</label>
-                        <input type="email" id="regEmail" class="form-control" placeholder="ornek@ogrenci.com" required>
+                        <input type="email" id="regEmail" class="form-control" placeholder="ornek@ogrenci.com" autocomplete="email">
                     </div>
                     <div class="form-group">
                         <label for="regLevel">Eğitim Kademesi</label>
@@ -111,22 +132,46 @@
                     </div>
                     <div class="form-group">
                         <label for="regPassword">Şifre (En az 6 karakter)</label>
-                        <input type="password" id="regPassword" class="form-control" placeholder="••••••••" minlength="6" required>
+                        <div class="password-wrapper">
+                            <input type="password" id="regPassword" class="form-control" placeholder="••••••••" autocomplete="new-password">
+                            <button type="button" class="toggle-password-btn" data-target="regPassword" aria-label="Şifreyi göster" title="Şifreyi göster/gizle">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                            </button>
+                        </div>
                     </div>
                     <div class="form-group" style="display: flex; align-items: flex-start; gap: 10px; margin-bottom: 16px;">
-                        <input type="checkbox" id="regKvkk" required style="margin-top: 3px; width: 16px; height: 16px; cursor: pointer;">
+                        <input type="checkbox" id="regKvkk" style="margin-top: 3px; width: 16px; height: 16px; cursor: pointer;">
                         <label for="regKvkk" style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.4; margin: 0; font-weight: 400;">
-                            <a href="/kvkk.html" target="_blank" style="color: #818cf8; text-decoration: underline;">KVKK Aydınlatma Metni</a>'ni, Gizlilik Politikası'nı ve Kullanım Koşulları'nı okudum, kabul ediyorum.
+                            <a href="/kvkk.html" target="_blank" style="color: #818cf8; text-decoration: underline;">KVKK Aydınlatma Metni</a>'ni,
+                            <a href="/gizlilik.html" target="_blank" style="color: #818cf8; text-decoration: underline;">Gizlilik Politikası</a>'nı ve
+                            <a href="/kullanim-kosullari.html" target="_blank" style="color: #818cf8; text-decoration: underline;">Kullanım Koşulları</a>'nı okudum, kabul ediyorum.
                         </label>
                     </div>
-                    <button type="submit" class="btn btn-primary btn-block">Ücretsiz Hesap Oluştur</button>
+                    <button type="submit" class="btn btn-primary btn-block" id="btnRegisterSubmit">Ücretsiz Hesap Oluştur</button>
+                </form>
+
+                <!-- 2b. E-POSTA DOĞRULAMA FORMU (6 Haneli Kod) -->
+                <form id="verifyForm" style="display: none;" novalidate>
+                    <div class="form-group">
+                        <label for="verifyEmailDisplay">E-posta Adresi</label>
+                        <input type="email" id="verifyEmailDisplay" class="form-control" readonly style="opacity: 0.7;">
+                    </div>
+                    <div class="form-group">
+                        <label for="verifyCode">6 Haneli Doğrulama Kodu</label>
+                        <input type="text" id="verifyCode" class="form-control" placeholder="123456" maxlength="6" inputmode="numeric" style="letter-spacing: 4px; font-weight: 700; text-align: center;">
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block" id="btnVerifyEmail">Hesabımı Doğrula</button>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px;">
+                        <button type="button" class="forgot-link-btn" id="btnResendVerify">Kodu tekrar gönder</button>
+                        <button type="button" class="forgot-link-btn" id="btnBackToLogin3">&larr; Girişe dön</button>
+                    </div>
                 </form>
 
                 <!-- 3. ŞİFREMİ UNUTTUM FORMU (6 Haneli Kod İste) -->
-                <form id="forgotForm" style="display: none;">
+                <form id="forgotForm" style="display: none;" novalidate>
                     <div class="form-group">
                         <label for="forgotEmail">Kayıtlı E-posta Adresi</label>
-                        <input type="email" id="forgotEmail" class="form-control" placeholder="ornek@ogrenci.com" required>
+                        <input type="email" id="forgotEmail" class="form-control" placeholder="ornek@ogrenci.com" autocomplete="email">
                     </div>
                     <button type="submit" class="btn btn-primary btn-block" id="btnSendCode">Doğrulama Kodu Gönder</button>
                     <div style="text-align: center; margin-top: 14px;">
@@ -135,33 +180,58 @@
                 </form>
 
                 <!-- 4. YENİ ŞİFRE BELİRLEME FORMU (6 Haneli Kod + Yeni Şifre) -->
-                <form id="resetForm" style="display: none;">
+                <form id="resetForm" style="display: none;" novalidate>
                     <div class="form-group">
                         <label for="resetEmailDisplay">E-posta Adresi</label>
                         <input type="email" id="resetEmailDisplay" class="form-control" readonly style="opacity: 0.7;">
                     </div>
                     <div class="form-group">
                         <label for="resetCode">6 Haneli Doğrulama Kodu</label>
-                        <input type="text" id="resetCode" class="form-control" placeholder="123456" maxlength="6" inputmode="numeric" required style="letter-spacing: 4px; font-weight: 700; text-align: center;">
+                        <input type="text" id="resetCode" class="form-control" placeholder="123456" maxlength="6" inputmode="numeric" style="letter-spacing: 4px; font-weight: 700; text-align: center;">
                     </div>
                     <div class="form-group">
                         <label for="resetNewPassword">Yeni Şifre (En az 6 karakter)</label>
-                        <input type="password" id="resetNewPassword" class="form-control" placeholder="••••••••" minlength="6" required>
+                        <div class="password-wrapper">
+                            <input type="password" id="resetNewPassword" class="form-control" placeholder="••••••••" autocomplete="new-password">
+                            <button type="button" class="toggle-password-btn" data-target="resetNewPassword" aria-label="Şifreyi göster" title="Şifreyi göster/gizle">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                            </button>
+                        </div>
                     </div>
                     <button type="submit" class="btn btn-primary btn-block" id="btnResetPassword">Şifremi Güncelle</button>
-                    <div style="text-align: center; margin-top: 14px;">
-                        <button type="button" class="forgot-link-btn" id="btnBackToLogin2">&larr; Giriş ekranına dön</button>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px;">
+                        <button type="button" class="forgot-link-btn" id="btnResendCode">Kodu tekrar gönder</button>
+                        <button type="button" class="forgot-link-btn" id="btnBackToLogin2">&larr; Girişe dön</button>
                     </div>
                 </form>
 
-                <div style="text-align: center; margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.08); font-size: 0.76rem; color: var(--text-muted);">
-                    <a href="/kvkk.html" target="_blank" style="color: var(--text-muted); text-decoration: none;">KVKK Aydınlatma Metni & Gizlilik</a>
+                <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--text-muted);">
+                    <a href="/kvkk.html" target="_blank" style="color: var(--text-muted); text-decoration: none;">KVKK</a>
+                    <span>•</span>
+                    <a href="/gizlilik.html" target="_blank" style="color: var(--text-muted); text-decoration: none;">Gizlilik Politikası</a>
+                    <span>•</span>
+                    <a href="/kullanim-kosullari.html" target="_blank" style="color: var(--text-muted); text-decoration: none;">Kullanım Koşulları</a>
+                </div>
+
+                <div class="auth-bottom-meta">
+                    <span>© 2026 Odoventa</span>
+                    <span>•</span>
+                    <a href="mailto:odoventa.destek@gmail.com?subject=Odoventa%20Destek">Destek &amp; İletişim</a>
+                    <span style="opacity: 0.7;">(odoventa.destek@gmail.com)</span>
                 </div>
             </div>
         </section>
     </div>
 
     <script src="/js/api.js"></script>
-    <script src="/js/auth.js?v=4"></script>
+    <script src="/js/auth.js?v=9"></script>
+</body>
+</html>
+            </div>
+        </section>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js?v=9"></script>
 </body>
 </html>

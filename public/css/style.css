@@ -1540,3 +1540,155 @@ body.dark-mode .welcome-banner {
         gap: 6px;
     }
 }
+
+/* --- FAZ 1: ŞİFRE GÖSTER/GİZLE & BUTON SPINNER --- */
+.password-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.password-wrapper .form-control {
+    padding-right: 42px;
+}
+
+.toggle-password-btn {
+    position: absolute;
+    right: 10px;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.toggle-password-btn:hover {
+    color: var(--primary);
+    background: rgba(99, 102, 241, 0.08);
+}
+
+.btn-spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #ffffff;
+    border-radius: 50%;
+    animation: btnSpin 0.65s linear infinite;
+    display: inline-block;
+}
+
+@keyframes btnSpin {
+    to { transform: rotate(360deg); }
+}
+
+.btn:disabled {
+    opacity: 0.72;
+    cursor: not-allowed;
+}
+
+/* --- FAZ 3: CİLA, ANİMASYON & EFEKTLER --- */
+@keyframes formFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.form-fade-in {
+    animation: formFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.slider-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.slider-counter {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 2px 8px;
+    border-radius: 999px;
+    letter-spacing: 0.4px;
+}
+
+.slider-title,
+.slider-text,
+.slider-tag {
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.showcase-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+
+.showcase-feature-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.showcase-feature-item svg {
+    color: #818cf8;
+    flex-shrink: 0;
+}
+
+/* Buton hover & tıklama efektleri */
+.btn,
+.auth-tab,
+.slider-btn {
+    transition: transform 0.16s ease, box-shadow 0.2s ease, background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 22px rgba(99, 102, 241, 0.32);
+}
+
+.btn-primary:active:not(:disabled) {
+    transform: translateY(0) scale(0.985);
+    box-shadow: 0 3px 10px rgba(99, 102, 241, 0.25);
+}
+
+.slider-btn:hover {
+    transform: scale(1.06);
+}
+
+.slider-btn:active {
+    transform: scale(0.94);
+}
+
+.auth-bottom-meta {
+    text-align: center;
+    margin-top: 12px;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.auth-bottom-meta a {
+    color: #818cf8;
+    text-decoration: none;
+}
+
+.auth-bottom-meta a:hover {
+    text-decoration: underline;
+}
