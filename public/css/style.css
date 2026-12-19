@@ -64,12 +64,15 @@ body {
 }
 
 .auth-showcase {
-    background: linear-gradient(145deg, #0F172A 0%, #1E293B 55%, #312E81 100%);
+    background: radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.22), transparent 55%),
+                linear-gradient(160deg, #0F172A 0%, #1E293B 100%);
     color: #fff;
-    padding: 48px 56px;
+    padding: 40px 56px;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: center; /* <-- space-between yerine center */
+    align-items: flex-start;
+    gap: 24px;               /* <-- logo ile pill arası tam bu kadar olur */
     position: relative;
     overflow: hidden;
 }
@@ -88,7 +91,9 @@ body {
 .showcase-hero {
     position: relative;
     z-index: 2;
-    max-width: 520px;
+    max-width: 560px;
+    width: 100%;
+    margin: 0;
 }
 
 .showcase-pill {
@@ -118,10 +123,12 @@ body {
 }
 
 .info-slider-card {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.18);
     border-radius: var(--radius);
-    padding: 22px;
+    padding: 24px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
 }
 
 .slider-header {
@@ -197,10 +204,14 @@ body {
 .showcase-footer {
     position: relative;
     z-index: 2;
-    font-size: 0.82rem;
+    font-size: 0.84rem;
     color: #94A3B8;
     display: flex;
-    gap: 20px;
+    flex-wrap: wrap;
+    gap: 18px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
+    width: 100%;
 }
 
 .auth-form-side {
@@ -551,30 +562,34 @@ body {
     max-width: 1360px;
 }
 
-/* --- HOŞ GELDİN BANNER'I (Sade Indigo-Violet) --- */
+/* --- HOŞ GELDİN BANNER'I (Açık Temada Sade & Göz Yormayan) --- */
 .welcome-banner {
-    background: linear-gradient(135deg, #4F46E5 0%, #6366F1 55%, #8B5CF6 100%);
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--primary);
     border-radius: var(--radius);
-    padding: 24px 28px;
-    color: #fff;
+    padding: 22px 26px;
+    color: var(--text-main);
     margin-bottom: 24px;
     display: flex;
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
     gap: 16px;
+    box-shadow: var(--shadow-soft);
 }
 
 .welcome-title {
-    font-size: 1.45rem;
+    font-size: 1.4rem;
     font-weight: 700;
     margin-bottom: 4px;
     letter-spacing: -0.3px;
+    color: var(--text-main);
 }
 
 .welcome-tip {
     font-size: 0.88rem;
-    color: #E0E7FF;
+    color: var(--text-muted);
     max-width: 650px;
     display: flex;
     align-items: center;
@@ -582,12 +597,12 @@ body {
 }
 
 .tip-badge {
-    background: rgba(255, 255, 255, 0.18);
+    background: rgba(99, 102, 241, 0.12);
     padding: 2px 9px;
     border-radius: 999px;
     font-size: 0.72rem;
     font-weight: 600;
-    color: #FFFFFF;
+    color: var(--primary);
     white-space: nowrap;
 }
 
@@ -597,22 +612,29 @@ body {
 }
 
 .btn-glass {
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    color: #fff;
+    background: var(--bg-main);
+    border: 1px solid var(--border);
+    color: var(--text-main);
 }
 
 .btn-glass:hover {
-    background: rgba(255, 255, 255, 0.24);
+    border-color: var(--primary);
+    color: var(--primary);
 }
 
 .btn-white {
-    background: #fff;
-    color: var(--primary-dark);
+    background: var(--primary);
+    color: #FFFFFF;
 }
 
 .btn-white:hover {
-    background: #F1F5F9;
+    background: var(--primary-dark);
+}
+
+/* Koyu temada banner yine şık ve yumuşak dursun */
+body.dark-mode .welcome-banner {
+    background: linear-gradient(135deg, #1E293B 0%, #262E52 100%);
+    border-color: rgba(99, 102, 241, 0.25);
 }
 
 .page-header {
