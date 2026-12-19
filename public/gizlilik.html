@@ -3,37 +3,113 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#131129">
+    <link rel="icon" type="image/png" href="/images/logo.png">
     <title>Gizlilik Politikası | Odoventa</title>
     <link rel="stylesheet" href="/css/style.css?v=16">
     <style>
-        .legal-wrap { max-width: 760px; margin: 40px auto; padding: 32px; background: var(--card-bg, #1c1936); border: 1px solid var(--border, rgba(255,255,255,0.08)); border-radius: 16px; line-height: 1.7; }
-        .legal-wrap h1 { font-size: 1.6rem; margin-bottom: 8px; }
-        .legal-wrap h2 { font-size: 1.1rem; margin: 24px 0 8px; color: #818cf8; }
-        .legal-wrap p, .legal-wrap li { font-size: 0.92rem; color: var(--text-muted, #94a3b8); }
-        .legal-back { display: inline-block; margin-top: 24px; color: #818cf8; text-decoration: none; font-weight: 600; }
+        .legal-wrapper {
+            min-height: 100vh;
+            background: #f3f4f6;
+            padding: 32px 16px;
+        }
+        .legal-card {
+            max-width: 820px;
+            margin: 0 auto;
+            background: #ffffff;
+            border-radius: 14px;
+            padding: 32px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+            color: #1f2937;
+            line-height: 1.65;
+        }
+        .legal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            border-bottom: 1px solid #e5e7eb;
+            padding-bottom: 18px;
+            margin-bottom: 24px;
+        }
+        .legal-header h1 {
+            font-size: 1.45rem;
+            color: #111827;
+        }
+        .legal-section {
+            margin-bottom: 24px;
+        }
+        .legal-section h2 {
+            font-size: 1.12rem;
+            color: #1d4ed8;
+            margin-bottom: 8px;
+        }
+        .legal-section p, .legal-section li {
+            font-size: 0.93rem;
+            color: #374151;
+            margin-bottom: 8px;
+        }
+        .legal-section ul {
+            padding-left: 20px;
+        }
+        .legal-meta {
+            font-size: 0.82rem;
+            color: #6b7280;
+            margin-top: 24px;
+            padding-top: 16px;
+            border-top: 1px solid #e5e7eb;
+        }
+        .back-btn {
+            display: inline-block;
+            padding: 8px 16px;
+            background: #2563eb;
+            color: #fff;
+            text-decoration: none;
+            border-radius: 8px;
+            font-size: 0.88rem;
+            font-weight: 600;
+        }
+        .back-btn:hover { background: #1d4ed8; }
     </style>
 </head>
 <body>
-    <div class="legal-wrap">
-        <h1>Gizlilik Politikası</h1>
-        <p>Son güncelleme: Aralık 2026</p>
+    <div class="legal-wrapper">
+        <div class="legal-card">
+            <div class="legal-header">
+                <h1>Odoventa — Gizlilik Politikası</h1>
+                <a href="/" class="back-btn">Girişe Dön</a>
+            </div>
 
-        <h2>1. Toplanan Veriler</h2>
-        <p>Odoventa, hesabınızı oluşturmanız ve hizmetleri kullanabilmeniz için ad soyad, e-posta adresi, eğitim kademesi ve eklediğiniz ders/ödev/sınav bilgilerini saklar.</p>
+            <div class="legal-section">
+                <h2>1. Toplanan Veriler</h2>
+                <p>Odoventa, hesabınızı oluşturmanız ve hizmetleri kullanabilmeniz için ad soyad, e-posta adresi, eğitim kademesi ve eklediğiniz ders/ödev/sınav bilgilerini saklar.</p>
+            </div>
 
-        <h2>2. Verilerin Kullanım Amacı</h2>
-        <p>Toplanan veriler yalnızca akademik takip deneyiminizi sunmak, hesabınızı doğrulamak, şifre sıfırlama işlemlerini yürütmek ve güvenliği sağlamak amacıyla kullanılır.</p>
+            <div class="legal-section">
+                <h2>2. Verilerin Kullanım Amacı</h2>
+                <p>Toplanan veriler yalnızca akademik takip deneyiminizi sunmak, hesabınızı doğrulamak, şifre sıfırlama işlemlerini yürütmek ve güvenliği sağlamak amacıyla kullanılır.</p>
+            </div>
 
-        <h2>3. Veri Güvenliği</h2>
-        <p>Şifreleriniz tek yönlü şifreleme (bcrypt) ile korunur. Verileriniz üçüncü taraflara satılmaz ve reklam amacıyla paylaşılmaz.</p>
+            <div class="legal-section">
+                <h2>3. Veri Güvenliği</h2>
+                <p>Şifreleriniz hiçbir zaman düz metin olarak saklanmaz; endüstri standardı <strong>bcrypt</strong> algoritması ile geri döndürülemez biçimde şifrelenir. Verileriniz üçüncü taraflara satılmaz ve reklam amacıyla paylaşılmaz.</p>
+            </div>
 
-        <h2>4. Çerezler ve Yerel Depolama</h2>
-        <p>Oturumunuzu açık tutabilmek için tarayıcı yerel depolama alanı (localStorage / sessionStorage) kullanılır.</p>
+            <div class="legal-section">
+                <h2>4. Çerezler ve Yerel Depolama</h2>
+                <p>Oturumunuzu açık tutabilmek ve "Beni hatırla" tercihini uygulayabilmek için tarayıcı yerel depolama alanı (localStorage / sessionStorage) kullanılır.</p>
+            </div>
 
-        <h2>5. Hesap Silme ve İletişim</h2>
-        <p>Hesabınızı ve tüm verilerinizi dilediğiniz zaman profil ayarlarından kalıcı olarak silebilirsiniz. Sorularınız için: <strong>odoventa.destek@gmail.com</strong></p>
+            <div class="legal-section">
+                <h2>5. Hesap Silme ve İletişim</h2>
+                <p>Hesabınızı ve tüm verilerinizi dilediğiniz zaman profil ayarlarından kalıcı olarak silebilirsiniz. Sorularınız için: <strong>odoventa.destek@gmail.com</strong></p>
+            </div>
 
-        <a href="/index.html" class="legal-back">&larr; Giriş ekranına dön</a>
+            <div class="legal-meta">
+                Son güncelleme: Aralık 2026 • Odoventa Öğrenci Akademik Kontrol Paneli
+            </div>
+        </div>
     </div>
 </body>
 </html>
