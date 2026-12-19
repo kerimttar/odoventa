@@ -105,3 +105,6 @@ CREATE TABLE IF NOT EXISTS absences (
     notes TEXT,
     created_at TIMESTAMP DEFAULT NOW()
 );
+
+ALTER TABLE assignments ALTER COLUMN due_date TYPE TIMESTAMPTZ USING due_date AT TIME ZONE 'Europe/Istanbul';
+ALTER TABLE exams ALTER COLUMN exam_date TYPE TIMESTAMPTZ USING exam_date AT TIME ZONE 'Europe/Istanbul';

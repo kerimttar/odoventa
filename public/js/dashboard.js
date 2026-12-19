@@ -127,9 +127,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 function toDatetimeLocalInput(dateStr) {
-    const dt = new Date(dateStr);
-    dt.setMinutes(dt.getMinutes() - dt.getTimezoneOffset());
-    return dt.toISOString().slice(0, 16);
+    return dateStr.slice(0, 16);
 }
 
 function formatDate(dateStr) {
@@ -139,7 +137,8 @@ function formatDate(dateStr) {
         month: 'short',
         year: 'numeric',
         hour: '2-digit',
-        minute: '2-digit'
+        minute: '2-digit',
+        timeZone: 'UTC'
     });
 }
 
