@@ -1769,7 +1769,7 @@ async function loadInsights() {
                             <div>
                                 <div class="assignment-title">${escapeHtml(t.title)}</div>
                                 <div class="badges-row">
-                                    <span class="priority-score-pill">Puan: ${t.priority_score}</span>
+                                    <span class="priority-score-pill" title="Teslim tarihi ve öncelik seviyesine göre hesaplanan aciliyet skoru">Aciliyet: ${t.priority_score}</span>
                                     <span class="badge" style="background:${t.course_color}25; color:${t.course_color};">${escapeHtml(t.course_name)}</span>
                                     <span class="due-text">${escapeHtml(t.urgency_label)}</span>
                                 </div>
