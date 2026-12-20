@@ -2472,3 +2472,26 @@ body.dark-mode .status-in_progress {
         grid-template-columns: 1fr;
     }
 }
+
+/* --- DERS PROGRAMI TAŞMA DÜZELTMESİ (PC) --- */
+.schedule-slot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.schedule-slot > div:first-child {
+    width: 100%;
+    min-width: 0;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+}
+
+.schedule-slot > div:last-child {
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 6px;
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
