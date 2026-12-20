@@ -18,6 +18,8 @@ router.get('/', async (req, res) => {
 
     if (status === 'completed') {
         conditions.push('a.is_completed = TRUE');
+    } else if (status === 'in_progress') {
+        conditions.push(`a.is_completed = FALSE AND a.status = 'in_progress'`);
     } else if (status === 'pending') {
         conditions.push('a.is_completed = FALSE AND a.due_date >= NOW()');
     } else if (status === 'overdue') {
@@ -47,14 +49,17 @@ router.get('/', async (req, res) => {
 
 // Yeni ödev oluştur
 router.post('/', async (req, res) => {
-    const { course_id, title, description, due_date, priority } = req.body;
+    const { course_id, title, description, start_date, due_date, priority, status } = req.body;
 
     if (!course_id || !title || !due_date) {
         return res.status(400).json({ error: 'Ders, başlık ve son teslim tarihi zorunludur.' });
     }
 
+    const validStatuses = ['pending', 'in_progress', 'completed'];
+    const safeStatus = validStatuses.includes(status) ? status : 'pending';
+    const isCompleted = safeStatus === 'completed';
+
     try {
-        // Seçilen ders gerçekten bu kullanıcıya mı ait kontrol et
         const courseCheck = await db.query(
             'SELECT id FROM courses WHERE id = $1 AND user_id = $2',
             [course_id, req.user.id]
@@ -64,16 +69,19 @@ router.post('/', async (req, res) => {
         }
 
         const result = await db.query(
-            `INSERT INTO assignments (user_id, course_id, title, description, due_date, priority)
-             VALUES ($1, $2, $3, $4, $5, $6)
+            `INSERT INTO assignments (user_id, course_id, title, description, start_date, due_date, priority, status, is_completed)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
              RETURNING *`,
             [
                 req.user.id,
                 course_id,
                 title.trim(),
                 description ? description.trim() : null,
+                start_date || null,
                 due_date,
-                ['low', 'medium', 'high'].includes(priority) ? priority : 'medium'
+                ['low', 'medium', 'high'].includes(priority) ? priority : 'medium',
+                safeStatus,
+                isCompleted
             ]
         );
 
@@ -87,11 +95,17 @@ router.post('/', async (req, res) => {
 // Ödev güncelle
 router.put('/:id', async (req, res) => {
     const { id } = req.params;
-    const { course_id, title, description, due_date, priority, is_completed } = req.body;
+    const { course_id, title, description, start_date, due_date, priority, status, is_completed } = req.body;
 
     if (!course_id || !title || !due_date) {
         return res.status(400).json({ error: 'Ders, başlık ve son teslim tarihi zorunludur.' });
     }
+
+    const validStatuses = ['pending', 'in_progress', 'completed'];
+    const safeStatus = validStatuses.includes(status)
+        ? status
+        : (is_completed === true ? 'completed' : 'pending');
+    const finalCompleted = typeof is_completed === 'boolean' ? is_completed : (safeStatus === 'completed');
 
     try {
         const courseCheck = await db.query(
@@ -104,16 +118,18 @@ router.put('/:id', async (req, res) => {
 
         const result = await db.query(
             `UPDATE assignments
-             SET course_id = $1, title = $2, description = $3, due_date = $4, priority = $5, is_completed = COALESCE($6, is_completed)
-             WHERE id = $7 AND user_id = $8
+             SET course_id = $1, title = $2, description = $3, start_date = $4, due_date = $5, priority = $6, status = $7, is_completed = $8
+             WHERE id = $9 AND user_id = $10
              RETURNING *`,
             [
                 course_id,
                 title.trim(),
                 description ? description.trim() : null,
+                start_date || null,
                 due_date,
                 ['low', 'medium', 'high'].includes(priority) ? priority : 'medium',
-                typeof is_completed === 'boolean' ? is_completed : null,
+                safeStatus,
+                finalCompleted,
                 id,
                 req.user.id
             ]
@@ -137,7 +153,8 @@ router.patch('/:id/toggle', async (req, res) => {
     try {
         const result = await db.query(
             `UPDATE assignments
-             SET is_completed = NOT is_completed
+             SET is_completed = NOT is_completed,
+                 status = CASE WHEN is_completed = FALSE THEN 'completed' ELSE 'pending' END
              WHERE id = $1 AND user_id = $2
              RETURNING *`,
             [id, req.user.id]

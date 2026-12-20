@@ -113,3 +113,66 @@ ALTER TABLE users
 ADD COLUMN IF NOT EXISTS is_verified BOOLEAN DEFAULT TRUE,
 ADD COLUMN IF NOT EXISTS verification_code VARCHAR(10),
 ADD COLUMN IF NOT EXISTS verification_expires TIMESTAMP;
+
+-- 1. Dersler tablosuna öğretim görevlisi ve kredi/AKTS
+ALTER TABLE courses
+    ADD COLUMN IF NOT EXISTS instructor VARCHAR(150),
+    ADD COLUMN IF NOT EXISTS ects NUMERIC(4,1);
+
+-- 2. Ödevler tablosuna başlangıç tarihi ve 3'lü durum (pending, in_progress, completed)
+ALTER TABLE assignments
+    ADD COLUMN IF NOT EXISTS start_date TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT 'pending';
+
+-- Mevcut ödevlerin status değerini is_completed'a göre eşitle
+UPDATE assignments
+SET status = CASE WHEN is_completed = true THEN 'completed' ELSE 'pending' END
+WHERE status IS NULL OR (is_completed = true AND status != 'completed');
+
+-- 3. Sınavlar tablosuna sınav sonrası alınan not
+ALTER TABLE exams
+    ADD COLUMN IF NOT EXISTS score NUMERIC(5,2);
+
+-- 4. Akademik takvim için önemli etkinlikler tablosu (tatil, kayıt, sunum vb.)
+CREATE TABLE IF NOT EXISTS academic_events (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title VARCHAR(200) NOT NULL,
+    event_date DATE NOT NULL,
+    category VARCHAR(50) DEFAULT 'Etkinlik',
+    color VARCHAR(20) DEFAULT '#8b5cf6',
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+
+-- 1. Hedef Sistemi Tablosu (Günlük / Haftalık / Aylık)
+CREATE TABLE IF NOT EXISTS goals (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title VARCHAR(180) NOT NULL,
+    goal_type VARCHAR(20) NOT NULL CHECK (goal_type IN ('daily', 'weekly', 'monthly')),
+    metric_type VARCHAR(20) NOT NULL DEFAULT 'minutes' CHECK (metric_type IN ('minutes', 'tasks', 'custom')),
+    target_value NUMERIC(10, 2) NOT NULL DEFAULT 1,
+    current_value NUMERIC(10, 2) NOT NULL DEFAULT 0,
+    period_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    is_completed BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 2. Dönemsel Not Karşılaştırması için grades tablosuna term kolonu (opsiyonel)
+ALTER TABLE grades
+ADD COLUMN IF NOT EXISTS term VARCHAR(40) DEFAULT '2026-2027 Güz';
+
+
+ALTER TABLE users
+ADD COLUMN IF NOT EXISTS avatar_url TEXT,
+ADD COLUMN IF NOT EXISTS avatar_color VARCHAR(20) DEFAULT '#6366f1',
+ADD COLUMN IF NOT EXISTS school_name VARCHAR(150),
+ADD COLUMN IF NOT EXISTS department VARCHAR(150),
+ADD COLUMN IF NOT EXISTS active_term VARCHAR(50) DEFAULT '2026-2027 Güz',
+ADD COLUMN IF NOT EXISTS target_gpa NUMERIC(5,2),
+ADD COLUMN IF NOT EXISTS pomo_focus INT DEFAULT 25,
+ADD COLUMN IF NOT EXISTS pomo_short INT DEFAULT 5,
+ADD COLUMN IF NOT EXISTS pomo_long INT DEFAULT 15,
+ADD COLUMN IF NOT EXISTS pomo_sound BOOLEAN DEFAULT TRUE;

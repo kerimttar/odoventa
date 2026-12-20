@@ -5,11 +5,11 @@ const authMiddleware = require('../middleware/authMiddleware');
 const router = express.Router();
 router.use(authMiddleware);
 
-// Tüm notları getir
+// Tüm notları getir (ders kredisi/AKTS dahil)
 router.get('/', async (req, res) => {
     try {
         const result = await db.query(
-            `SELECT g.*, c.course_name, c.course_code, c.color AS course_color
+            `SELECT g.*, c.course_name, c.course_code, c.color AS course_color, c.ects
              FROM grades g
              JOIN courses c ON g.course_id = c.id
              WHERE g.user_id = $1

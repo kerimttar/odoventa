@@ -7,6 +7,27 @@ let allAssignments = [];
 let allExams = [];
 let allGrades = [];
 let allSchedules = [];
+let allEvents = [];
+let calendarViewMode = 'month';
+let calCurrentDate = new Date();
+let pendingAvatarBase64 = null;
+let selectedAvatarColor = '#6366f1';
+
+// --- TOAST BİLDİRİM SİSTEMİ ---
+function showToast(message, type = 'success') {
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+    const el = document.createElement('div');
+    el.className = `toast-item ${type}`;
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        el.style.transition = 'all 0.2s ease';
+        setTimeout(() => el.remove(), 220);
+    }, 3200);
+}
 
 // --- MOBİL HAMBURGER MENÜ ---
 const mobileMenuBtn = document.getElementById('mobileMenuBtn');
@@ -20,6 +41,8 @@ if (mobileMenuBtn && sidebarCollapsible) {
 
 // --- KOYU / AÇIK TEMA YÖNETİMİ ---
 const themeToggleBtn = document.getElementById('themeToggleBtn');
+const topbarThemeBtn = document.getElementById('topbarThemeBtn');
+
 function applySavedTheme() {
     const savedTheme = localStorage.getItem('odoventa_theme');
     if (savedTheme === 'dark') {
@@ -31,77 +54,155 @@ function applySavedTheme() {
     }
 }
 
-if (themeToggleBtn) {
-    themeToggleBtn.addEventListener('click', () => {
-        const isDark = document.body.classList.toggle('dark-mode');
-        localStorage.setItem('odoventa_theme', isDark ? 'dark' : 'light');
-        themeToggleBtn.textContent = isDark ? 'Açık Tema' : 'Koyu Tema';
-    });
+function toggleTheme() {
+    const isDark = document.body.classList.toggle('dark-mode');
+    localStorage.setItem('odoventa_theme', isDark ? 'dark' : 'light');
+    if (themeToggleBtn) themeToggleBtn.textContent = isDark ? 'Açık Tema' : 'Koyu Tema';
 }
+
+if (themeToggleBtn) themeToggleBtn.addEventListener('click', toggleTheme);
+if (topbarThemeBtn) topbarThemeBtn.addEventListener('click', toggleTheme);
 applySavedTheme();
 
-const currentUser = api.getUser();
-if (currentUser) {
-    document.getElementById('sidebarUserName').textContent = currentUser.full_name;
-    document.getElementById('sidebarUserLevel').textContent = currentUser.education_level || 'Öğrenci';
+function renderAvatarElement(el, user, overrideUrl, overrideColor) {
+    if (!el || !user) return;
+    const url = overrideUrl !== undefined ? overrideUrl : user.avatar_url;
+    const color = overrideColor || user.avatar_color || '#6366f1';
+    if (url) {
+        el.innerHTML = `<img src="${url}" alt="Avatar">`;
+        el.style.background = 'transparent';
+    } else {
+        el.textContent = (user.full_name || 'Ö').trim().charAt(0).toUpperCase();
+        el.style.background = color;
+    }
 }
 
-// --- DİNAMİK KARŞILAMA VE MOTİVASYON ŞERİDİ ---
+function applyPomodoroPrefsFromUser(user) {
+    if (!user) return;
+    const f = Number(user.pomo_focus) || 25;
+    const s = Number(user.pomo_short) || 5;
+    const l = Number(user.pomo_long) || 15;
+    const modeBtns = document.querySelectorAll('.pomo-mode-btn');
+    if (modeBtns.length >= 3) {
+        modeBtns[0].setAttribute('data-mins', f);
+        modeBtns[0].setAttribute('onclick', `setPomodoroMode(${f}, 'Odaklanma', this)`);
+        modeBtns[0].textContent = `Odak (${f} dk)`;
+
+        modeBtns[1].setAttribute('data-mins', s);
+        modeBtns[1].setAttribute('onclick', `setPomodoroMode(${s}, 'Kısa Mola', this)`);
+        modeBtns[1].textContent = `Kısa Mola (${s} dk)`;
+
+        modeBtns[2].setAttribute('data-mins', l);
+        modeBtns[2].setAttribute('onclick', `setPomodoroMode(${l}, 'Uzun Mola', this)`);
+        modeBtns[2].textContent = `Uzun Mola (${l} dk)`;
+    }
+}
+
+function playPomodoroBeep() {
+    const user = api.getUser();
+    if (user && user.pomo_sound === false) return;
+    try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.45);
+    } catch (e) {}
+}
+
+function updateUserUI(user) {
+    if (!user) return;
+    const nameEl = document.getElementById('sidebarUserName');
+    const levelEl = document.getElementById('sidebarUserLevel');
+    const avatarEl = document.getElementById('topbarAvatar');
+    const dropNameEl = document.getElementById('dropdownUserName');
+    const dropEmailEl = document.getElementById('dropdownUserEmail');
+
+    if (nameEl) nameEl.textContent = user.full_name;
+    if (levelEl) levelEl.textContent = user.education_level || 'Öğrenci';
+    renderAvatarElement(avatarEl, user);
+    if (dropNameEl) dropNameEl.textContent = user.full_name;
+    if (dropEmailEl) dropEmailEl.textContent = user.email || '';
+    applyPomodoroPrefsFromUser(user);
+}
+
+updateUserUI(api.getUser());
+
+// --- DİNAMİK KARŞILAMA VE 50 KATEGORİLİ İPUCU ---
 const tips = [
-  'En zor ödevi ilk sıraya koymak günün geri kalanını çok daha rahat geçirmeni sağlar.',
-  '25 dakika odaklanıp 5 dakika mola vererek zihnini yormadan çok daha verimli çalışabilirsin.',
-  'Tamamladığın her ödevin kutucuğunu işaretlemek motivasyonunu artırabilir.',
-  'Son teslim tarihini bekleme. Ödevlerini mümkünse teslim gününden en az bir gün önce tamamla.',
-  'Telefonunu çalışma sırasında görüş alanından çıkarmak dikkatinin dağılmasını azaltabilir.',
-  'Bir konuyu öğrendikten sonra ertesi gün kısa bir tekrar yapmak bilgilerin kalıcılığını destekler.',
-  'Güne başlamadan önce tamamlaman gereken en önemli 3 görevi belirle.',
-  'Anlamadığın konuları ertelemek yerine hemen not al ve ilk fırsatta üzerine git.',
-  'Uzun saatler çalışmak yerine gerçekten odaklandığın süreyi artırmaya çalış.',
-  'Yanlış yaptığın soruları bir kenara kaydet. Bir sonraki tekrarında özellikle onlara odaklan.',
-  'Bir konuyu arkadaşına anlatabiliyorsan o konuyu gerçekten anlamaya başlamışsın demektir.',
-  'Çalışma masanı düzenli tutmak dikkat dağıtıcı unsurları azaltmana yardımcı olur.',
-  'Sınava son gün çalışmak yerine konuları küçük parçalara bölerek günlere yay.',
-  'Her çalışma seansının sonunda öğrendiğin 3 önemli bilgiyi not et.',
-  'Motivasyonunun gelmesini bekleme. Sadece 10 dakika çalışarak başlangıç yap.',
-  'Haftalık çalışma planını önceden hazırlamak zamanını daha kontrollü kullanmanı sağlar.',
-  'Bir ödeve başlamadan önce tahmini bitirme süresini belirle ve kendine bir zaman sınırı koy.',
-  'Ders çalışırken bildirimleri kapat. Her dikkat bölünmesi yeniden odaklanmanı zorlaştırabilir.',
-  'Sadece okuyarak öğrenmeye çalışma. Soru çöz, not çıkar ve öğrendiklerini uygula.',
-  'Bir sınavdan düşük not almak başarısız olduğun anlamına gelmez. Eksiklerini keşfetmek için bir fırsattır.',
-  'Her gün az da olsa ilerlemek, ara sıra yapılan uzun çalışma seanslarından daha sürdürülebilir olabilir.',
-  'Büyük hedeflerini küçük ve ölçülebilir görevlere böl. Böylece nereden başlayacağını bilirsin.',
-  'Ders çalışırken anlamadığın bir noktayı geçiştirme. Küçük eksikler zamanla büyük sorunlara dönüşebilir.',
-  'Çalışmaya başlamadan önce masanda yalnızca ihtiyacın olan materyalleri bulundur.',
-  'Deneme sınavlarında yalnızca netlerine değil, yanlışlarının nedenlerine de odaklan.',
-  'Bir işi 10 dakikada bitirebiliyorsan onu daha sonra yapmak için erteleme.',
-  'Her ders için ayrı bir not düzeni oluşturmak aradığın bilgilere daha hızlı ulaşmanı sağlar.',
-  'Çalışma sırasında kısa yürüyüş molaları vermek zihnini toparlamana yardımcı olabilir.',
-  'Öğrendiğin bilgileri kendi örneklerinle ilişkilendirerek daha kolay hatırlayabilirsin.',
-  'Bugün planına uyamadın diye bütün haftayı çöpe atma. Yarın kaldığın yerden devam et.',
-  'Sınavdan önceki gece uykundan ödün vermek yerine yeterince dinlenmeye öncelik ver.',
-  'Zorlandığın derslere daha fazla zaman ayır. Her derse eşit süre ayırmak her zaman doğru strateji değildir.',
-  'Ders çalışırken su içmeyi ihmal etme ve uzun süre aynı pozisyonda kalmamaya dikkat et.',
-  'Çalışma hedefini tamamladığında kendine küçük bir ödül ver. Bu alışkanlığını sürdürmene yardımcı olabilir.',
-  'Çıkmış soruları çözerek sınavlarda karşılaşabileceğin soru tarzlarını tanımaya çalış.',
-  'Bir konuyu tekrar ederken önce hatırlamaya çalış, ardından notlarından kontrol et.',
-  'Günün en verimli olduğun saatlerini keşfet ve zor derslerini mümkünse o saatlere yerleştir.',
-  'Aynı anda birden fazla işle uğraşmak yerine tek bir göreve tamamen odaklan.',
-  'Eksiklerini görmekten korkma. Gelişimin nereden başlaması gerektiğini sana onlar gösterir.',
-  'Bir projeye başlamadan önce yapılacak işleri küçük adımlara ayır ve sırayla tamamla.',
-  'Her hafta kendine kısa bir değerlendirme yap: Neleri tamamladın, neleri erteledin ve neden?',
-  'Uzun bir konuyu çalışırken kendi kelimelerinle kısa özetler çıkarmak tekrar sürecini kolaylaştırır.',
-  'Başarını başkalarının sonuçlarıyla değil, kendi önceki performansınla karşılaştır.',
-  'Çalışma ortamında yeterli ışık ve rahat bir oturma düzeni olmasına dikkat et.',
-  'Teslim tarihlerini yalnızca aklında tutma, mutlaka takvimine veya görev listene ekle.',
-  'Bir derste zorlanıyorsan farklı bir kaynak veya anlatım yöntemi denemekten çekinme.',
-  'Her boş dakikayı ders çalışarak geçirmek zorunda değilsin. Dinlenmek de verimli bir planın parçasıdır.',
-  'Bugün öğrendiğin bir bilgiyi birkaç gün sonra yeniden hatırlamaya çalış. Aralıklı tekrar öğrenmeyi destekler.',
-  'Küçük ilerlemeleri küçümseme. Büyük başarılar çoğu zaman düzenli atılan küçük adımlarla oluşur.',
+    { cat: 'ÖNCELİK', text: 'En zor ödevi ilk sıraya koymak günün geri kalanını çok daha rahat geçirmeni sağlar.' },
+    { cat: 'ODAKLANMA', text: '25 dakika odaklanıp 5 dakika mola vererek zihnini yormadan çok daha verimli çalışabilirsin.' },
+    { cat: 'MOTİVASYON', text: 'Tamamladığın her ödevin kutucuğunu işaretlemek motivasyonunu artırabilir.' },
+    { cat: 'PLANLAMA', text: 'Son teslim tarihini bekleme. Ödevlerini mümkünse teslim gününden en az bir gün önce tamamla.' },
+    { cat: 'ODAKLANMA', text: 'Telefonunu çalışma sırasında görüş alanından çıkarmak dikkatinin dağılmasını azaltabilir.' },
+    { cat: 'TEKRAR', text: 'Bir konuyu öğrendikten sonra ertesi gün kısa bir tekrar yapmak bilgilerin kalıcılığını destekler.' },
+    { cat: 'PLANLAMA', text: 'Güne başlamadan önce tamamlaman gereken en önemli 3 ödevi belirle.' },
+    { cat: 'STRATEJİ', text: 'Anlamadığın konuları ertelemek yerine hemen not al ve ilk fırsatta üzerine git.' },
+    { cat: 'VERİMLİLİK', text: 'Uzun saatler çalışmak yerine gerçekten odaklandığın süreyi artırmaya çalış.' },
+    { cat: 'SINAV', text: 'Yanlış yaptığın soruları bir kenara kaydet. Bir sonraki tekrarında özellikle onlara odaklan.' },
+    { cat: 'ÖĞRENME', text: 'Bir konuyu arkadaşına anlatabiliyorsan o konuyu gerçekten anlamaya başlamışsın demektir.' },
+    { cat: 'ORTAM', text: 'Çalışma masanı düzenli tutmak dikkat dağıtıcı unsurları azaltmana yardımcı olur.' },
+    { cat: 'SINAV', text: 'Sınava son gün çalışmak yerine konuları küçük parçalara bölerek günlere yay.' },
+    { cat: 'TEKRAR', text: 'Her çalışma seansının sonunda öğrendiğin 3 önemli bilgiyi not et.' },
+    { cat: 'MOTİVASYON', text: 'Motivasyonunun gelmesini bekleme. Sadece 10 dakika çalışarak başlangıç yap.' },
+    { cat: 'PLANLAMA', text: 'Haftalık çalışma planını önceden hazırlamak zamanını daha kontrollü kullanmanı sağlar.' },
+    { cat: 'ZAMAN', text: 'Bir ödeve başlamadan önce tahmini bitirme süresini belirle ve kendine bir zaman sınırı koy.' },
+    { cat: 'ODAKLANMA', text: 'Ders çalışırken bildirimleri kapat. Her dikkat bölünmesi yeniden odaklanmanı zorlaştırabilir.' },
+    { cat: 'ÖĞRENME', text: 'Sadece okuyarak öğrenmeye çalışma. Soru çöz, not çıkar ve öğrendiklerini uygula.' },
+    { cat: 'MOTİVASYON', text: 'Bir sınavdan düşük not almak başarısız olduğun anlamına gelmez. Eksiklerini keşfetmek için bir fırsattır.' },
+    { cat: 'SÜREKLİLİK', text: 'Her gün az da olsa ilerlemek, ara sıra yapılan uzun çalışma seanslarından daha sürdürülebilir olabilir.' },
+    { cat: 'PLANLAMA', text: 'Büyük hedeflerini küçük ve ölçülebilir ödevlere böl. Böylece nereden başlayacağını bilirsin.' },
+    { cat: 'STRATEJİ', text: 'Ders çalışırken anlamadığın bir noktayı geçiştirme. Küçük eksikler zamanla büyük sorunlara dönüşebilir.' },
+    { cat: 'ORTAM', text: 'Çalışmaya başlamadan önce masanda yalnızca ihtiyacın olan materyalleri bulundur.' },
+    { cat: 'SINAV', text: 'Deneme sınavlarında yalnızca netlerine değil, yanlışlarının nedenlerine de odaklan.' },
+    { cat: 'ZAMAN', text: 'Bir işi 10 dakikada bitirebiliyorsan onu daha sonra yapmak için erteleme.' },
+    { cat: 'DÜZEN', text: 'Her ders için ayrı bir not düzeni oluşturmak aradığın bilgilere daha hızlı ulaşmanı sağlar.' },
+    { cat: 'SAĞLIK', text: 'Çalışma sırasında kısa yürüyüş molaları vermek zihnini toparlamana yardımcı olabilir.' },
+    { cat: 'ÖĞRENME', text: 'Öğrendiğin bilgileri kendi örneklerinle ilişkilendirerek daha kolay hatırlayabilirsin.' },
+    { cat: 'MOTİVASYON', text: 'Bugün planına uyamadın diye bütün haftayı çöpe atma. Yarın kaldığın yerden devam et.' },
+    { cat: 'SAĞLIK', text: 'Sınavdan önceki gece uykundan ödün vermek yerine yeterince dinlenmeye öncelik ver.' },
+    { cat: 'STRATEJİ', text: 'Zorlandığın derslere daha fazla zaman ayır. Her derse eşit süre ayırmak her zaman doğru strateji değildir.' },
+    { cat: 'SAĞLIK', text: 'Ders çalışırken su içmeyi ihmal etme ve uzun süre aynı pozisyonda kalmamaya dikkat et.' },
+    { cat: 'ALIŞKANLIK', text: 'Çalışma hedefini tamamladığında kendine küçük bir ödül ver. Bu alışkanlığını sürdürmene yardımcı olabilir.' },
+    { cat: 'SINAV', text: 'Çıkmış soruları çözerek sınavlarda karşılaşabileceğin soru tarzlarını tanımaya çalış.' },
+    { cat: 'TEKRAR', text: 'Bir konuyu tekrar ederken önce hatırlamaya çalış, ardından notlarından kontrol et.' },
+    { cat: 'VERİMLİLİK', text: 'Günün en verimli olduğun saatlerini keşfet ve zor derslerini mümkünse o saatlere yerleştir.' },
+    { cat: 'ODAKLANMA', text: 'Aynı anda birden fazla işle uğraşmak yerine tek bir ödeve tamamen odaklan.' },
+    { cat: 'MOTİVASYON', text: 'Eksiklerini görmekten korkma. Gelişimin nereden başlaması gerektiğini sana onlar gösterir.' },
+    { cat: 'PLANLAMA', text: 'Bir projeye başlamadan önce yapılacak işleri küçük adımlara ayır ve sırayla tamamla.' },
+    { cat: 'DEĞERLENDİRME', text: 'Her hafta kendine kısa bir değerlendirme yap: Neleri tamamladın, neleri erteledin ve neden?' },
+    { cat: 'TEKRAR', text: 'Uzun bir konuyu çalışırken kendi kelimelerinle kısa özetler çıkarmak tekrar sürecini kolaylaştırır.' },
+    { cat: 'MOTİVASYON', text: 'Başarını başkalarının sonuçlarıyla değil, kendi önceki performansınla karşılaştır.' },
+    { cat: 'ORTAM', text: 'Çalışma ortamında yeterli ışık ve rahat bir oturma düzeni olmasına dikkat et.' },
+    { cat: 'DÜZEN', text: 'Teslim tarihlerini yalnızca aklında tutma, mutlaka takvimine veya ödev listene ekle.' },
+    { cat: 'ÖĞRENME', text: 'Bir derste zorlanıyorsan farklı bir kaynak veya anlatım yöntemi denemekten çekinme.' },
+    { cat: 'SAĞLIK', text: 'Her boş dakikayı ders çalışarak geçirmek zorunda değilsin. Dinlenmek de verimli bir planın parçasıdır.' },
+    { cat: 'TEKRAR', text: 'Bugün öğrendiğin bir bilgiyi birkaç gün sonra yeniden hatırlamaya çalış. Aralıklı tekrar öğrenmeyi destekler.' },
+    { cat: 'SÜREKLİLİK', text: 'Küçük ilerlemeleri küçümseme. Büyük başarılar çoğu zaman düzenli atılan küçük adımlarla oluşur.' },
+    { cat: 'STRATEJİ', text: 'Zor bir konuyu anlamakta zorlanıyorsan problemi en küçük parçasına bölerek tekrar incele.' }
 ];
+
+let tipIndex = Math.floor(Math.random() * tips.length);
+
+function renderCurrentTip() {
+    const tip = tips[tipIndex];
+    const tipEl = document.getElementById('dailyMotivationText');
+    const catEl = document.getElementById('dailyTipCategory');
+    const countEl = document.getElementById('dailyTipCounter');
+    if (tipEl) tipEl.textContent = tip.text;
+    if (catEl) catEl.textContent = tip.cat;
+    if (countEl) countEl.textContent = `${tipIndex + 1}/${tips.length}`;
+}
 
 function updateWelcomeBanner() {
     const user = api.getUser();
-    const hour = new Date().getHours();
+    const now = new Date();
+    const hour = now.getHours();
     let greeting = 'İyi geceler';
     if (hour >= 6 && hour < 12) greeting = 'Günaydın';
     else if (hour >= 12 && hour < 18) greeting = 'İyi günler';
@@ -110,50 +211,194 @@ function updateWelcomeBanner() {
     const firstName = user ? user.full_name.split(' ')[0] : 'Öğrenci';
     const greetEl = document.getElementById('welcomeGreeting');
     if (greetEl) greetEl.textContent = `${greeting}, ${firstName}!`;
+
+    const dateEl = document.getElementById('topbarDate');
+    if (dateEl) {
+        dateEl.textContent = now.toLocaleDateString('tr-TR', {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric'
+        });
+    }
 }
 
-let tipIndex = 0;
+document.getElementById('prevTipBtn')?.addEventListener('click', () => {
+    tipIndex = (tipIndex - 1 + tips.length) % tips.length;
+    renderCurrentTip();
+});
+document.getElementById('nextTipBtn')?.addEventListener('click', () => {
+    tipIndex = (tipIndex + 1) % tips.length;
+    renderCurrentTip();
+});
 setInterval(() => {
-    const tipEl = document.getElementById('dailyMotivationText');
-    if (tipEl) {
-        tipIndex = (tipIndex + 1) % tips.length;
-        tipEl.textContent = tips[tipIndex];
-    }
-}, 12000);
+    tipIndex = (tipIndex + 1) % tips.length;
+    renderCurrentTip();
+}, 15000);
 
+renderCurrentTip();
 updateWelcomeBanner();
 
-document.getElementById('logoutBtn').addEventListener('click', () => {
+function handleLogout() {
     api.clearSession();
     window.location.href = '/index.html';
+}
+document.getElementById('logoutBtn')?.addEventListener('click', handleLogout);
+document.getElementById('dropdownLogoutBtn')?.addEventListener('click', handleLogout);
+
+// --- TOPBAR AÇILIR MENÜLER ---
+const notifToggleBtn = document.getElementById('notifToggleBtn');
+const notifDropdown = document.getElementById('notifDropdown');
+const profileMenuBtn = document.getElementById('profileMenuBtn');
+const profileDropdown = document.getElementById('profileDropdown');
+const globalSearchInput = document.getElementById('globalSearchInput');
+const globalSearchResults = document.getElementById('globalSearchResults');
+
+function closeAllTopbarDropdowns() {
+    notifDropdown?.classList.remove('open');
+    profileDropdown?.classList.remove('open');
+    globalSearchResults?.classList.remove('open');
+}
+
+notifToggleBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = notifDropdown.classList.contains('open');
+    closeAllTopbarDropdowns();
+    if (!isOpen) notifDropdown.classList.add('open');
 });
+
+profileMenuBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = profileDropdown.classList.contains('open');
+    closeAllTopbarDropdowns();
+    if (!isOpen) profileDropdown.classList.add('open');
+});
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.topbar-dropdown-wrap') && !e.target.closest('.topbar-search-wrap')) {
+        closeAllTopbarDropdowns();
+    }
+});
+
+globalSearchInput?.addEventListener('input', () => {
+    const q = globalSearchInput.value.trim().toLowerCase();
+    if (!q) {
+        globalSearchResults.classList.remove('open');
+        globalSearchResults.innerHTML = '';
+        return;
+    }
+
+    const items = [];
+    allCourses.filter(c => (c.course_name || '').toLowerCase().includes(q) || (c.course_code || '').toLowerCase().includes(q))
+        .slice(0, 3)
+        .forEach(c => items.push({ type: 'Ders', title: c.course_code ? `${c.course_code} - ${c.course_name}` : c.course_name, view: 'courses' }));
+
+    allAssignments.filter(a => (a.title || '').toLowerCase().includes(q) || (a.course_name || '').toLowerCase().includes(q))
+        .slice(0, 4)
+        .forEach(a => items.push({ type: 'Ödev', title: `${a.title} (${a.course_name})`, view: 'assignments' }));
+
+    allExams.filter(ex => (ex.exam_type || '').toLowerCase().includes(q) || (ex.course_name || '').toLowerCase().includes(q))
+        .slice(0, 3)
+        .forEach(ex => items.push({ type: 'Sınav', title: `${ex.exam_type} - ${ex.course_name}`, view: 'exams' }));
+
+    if (items.length === 0) {
+        globalSearchResults.innerHTML = `<div class="empty-state" style="padding:14px;">Sonuç bulunamadı.</div>`;
+    } else {
+        globalSearchResults.innerHTML = items.map(it => `
+            <button type="button" class="dropdown-item" onclick="switchView('${it.view}'); closeAllTopbarDropdowns(); document.getElementById('globalSearchInput').value='';">
+                <strong>${escapeHtml(it.title)}</strong>
+                <span style="font-size:0.74rem; color:var(--text-muted);">${it.type}</span>
+            </button>
+        `).join('');
+    }
+    globalSearchResults.classList.add('open');
+});
+
+function updateNotifications(assignments, exams) {
+    const listEl = document.getElementById('notifList');
+    const badgeEl = document.getElementById('notifBadge');
+    if (!listEl || !badgeEl) return;
+
+    const now = new Date();
+    const alerts = [];
+
+    assignments.forEach(a => {
+        if (a.is_completed) return;
+        const due = new Date(a.due_date);
+        const diffDays = getDayDiff(due, now);
+        if (due < now) alerts.push({ title: `Gecikmiş: ${a.title}`, meta: a.course_name, view: 'assignments', urgent: true });
+        else if (diffDays === 0) alerts.push({ title: `Bugün Teslim: ${a.title}`, meta: a.course_name, view: 'assignments', urgent: true });
+        else if (diffDays === 1) alerts.push({ title: `Yarın Teslim: ${a.title}`, meta: a.course_name, view: 'assignments', urgent: false });
+    });
+
+    exams.forEach(ex => {
+        const d = new Date(ex.exam_date);
+        const diffDays = getDayDiff(d, now);
+        if (d >= now && diffDays <= 3) {
+            const label = diffDays === 0 ? 'Bugün!' : `${diffDays} gün kaldı`;
+            alerts.push({ title: `Sınav (${label}): ${ex.exam_type}`, meta: ex.course_name, view: 'exams', urgent: diffDays <= 1 });
+        }
+    });
+
+    if (alerts.length === 0) {
+        badgeEl.style.display = 'none';
+        listEl.innerHTML = `<div class="empty-state" style="padding:16px;">Harika! Acil bildirim yok.</div>`;
+        return;
+    }
+
+    badgeEl.style.display = 'inline-flex';
+    badgeEl.textContent = alerts.length > 9 ? '9+' : String(alerts.length);
+    listEl.innerHTML = alerts.slice(0, 8).map(al => `
+        <div class="notif-item" onclick="switchView('${al.view}'); closeAllTopbarDropdowns();">
+            <strong style="color:${al.urgent ? 'var(--danger)' : 'var(--text-main)'};">${escapeHtml(al.title)}</strong>
+            <span>${escapeHtml(al.meta)}</span>
+        </div>
+    `).join('');
+}
 
 // --- SEKME GEÇİŞLERİ ---
-document.querySelectorAll('.nav-item').forEach(btn => {
-    btn.addEventListener('click', () => {
-        document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
-
-        btn.classList.add('active');
-        const targetView = btn.getAttribute('data-view');
-        document.getElementById(`view-${targetView}`).classList.add('active');
-
-        if (sidebarCollapsible) sidebarCollapsible.classList.remove('open');
-
-        if (targetView === 'dashboard') loadDashboard();
-        if (targetView === 'courses') loadCourses();
-        if (targetView === 'assignments') loadAssignments();
-        if (targetView === 'exams') loadExams();
-        if (targetView === 'grades') loadGrades();
-        if (targetView === 'schedule') loadSchedule();
-        if (targetView === 'study') loadStudySessions();
-        if (targetView === 'calendar') loadCalendar();
-        if (targetView === 'analytics') loadAnalytics();
-        if (targetView === 'profile') loadProfileView();
+function switchView(targetView) {
+    document.querySelectorAll('.nav-item').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-view') === targetView);
     });
+    document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
+    const targetSection = document.getElementById(`view-${targetView}`);
+    if (targetSection) targetSection.classList.add('active');
+    if (sidebarCollapsible) sidebarCollapsible.classList.remove('open');
+
+    if (targetView === 'dashboard') loadDashboard();
+    if (targetView === 'courses') loadCourses();
+    if (targetView === 'assignments') loadAssignments();
+    if (targetView === 'exams') loadExams();
+    if (targetView === 'grades') loadGrades();
+    if (targetView === 'schedule') loadSchedule();
+    if (targetView === 'study') loadStudySessions();
+    if (targetView === 'calendar') loadCalendar();
+    if (targetView === 'goals') loadGoals();
+    if (targetView === 'analytics') {
+        loadAnalytics();
+        loadInsights();
+    }
+    if (targetView === 'profile') loadProfileView();
+}
+
+document.querySelectorAll('.nav-item').forEach(btn => {
+    btn.addEventListener('click', () => switchView(btn.getAttribute('data-view')));
 });
 
-// --- MODAL KAPATMA (Buton + Dışarı Tıklama + ESC Tuşu) ---
+// --- DERS BAZLI HIZLI GEÇİŞ ---
+function goToCourseAssignments(courseId) {
+    switchView('assignments');
+    setTimeout(() => {
+        const sel = document.getElementById('filterCourse');
+        if (sel) {
+            sel.value = String(courseId);
+            loadAssignments();
+        }
+    }, 80);
+}
+
+// --- MODAL YARDIMCILARI ---
 function closeModal(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) modal.classList.remove('open');
@@ -168,28 +413,51 @@ document.querySelectorAll('.modal-overlay').forEach(overlay => {
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
         document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open'));
+        closeAllTopbarDropdowns();
     }
 });
 
 function toDatetimeLocalInput(dateStr) {
-    return dateStr.slice(0, 16);
+    return dateStr ? dateStr.slice(0, 16) : '';
+}
+
+function getDayDiff(targetDate, now = new Date()) {
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const targetStart = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+    return Math.round((targetStart - todayStart) / (1000 * 60 * 60 * 24));
+}
+
+function getDueBadgeHtml(dueDateStr, isCompleted) {
+    if (isCompleted) return '';
+    const now = new Date();
+    const due = new Date(dueDateStr);
+    const diff = getDayDiff(due, now);
+    if (due < now) return `<span class="urgent-pill">Gecikti</span>`;
+    if (diff === 0) return `<span class="urgent-pill">Bugün</span>`;
+    if (diff === 1) return `<span class="soon-pill">Yarın</span>`;
+    if (diff <= 7) return `<span class="soon-pill">${diff} gün kaldı</span>`;
+    return '';
+}
+
+function getStatusBadge(item) {
+    const st = item.is_completed ? 'completed' : (item.status || 'pending');
+    const map = {
+        pending: 'Bekliyor',
+        in_progress: 'Devam Ediyor',
+        completed: 'Tamamlandı'
+    };
+    return `<span class="status-badge status-${st}">${map[st] || 'Bekliyor'}</span>`;
 }
 
 function formatDate(dateStr) {
     const date = new Date(dateStr);
     return date.toLocaleString('tr-TR', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'UTC'
+        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC'
     });
 }
 
 function formatShortDate(dateStr) {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' });
+    return new Date(dateStr).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' });
 }
 
 function isUniversityUser() {
@@ -220,12 +488,35 @@ function getPriorityBadge(priority) {
 function getExamCountdownText(examDateStr, now = new Date()) {
     const examDate = new Date(examDateStr);
     if (examDate < now) return 'Tamamlandı';
-
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const examDayStart = new Date(examDate.getFullYear(), examDate.getMonth(), examDate.getDate());
-    const diffDays = Math.round((examDayStart - todayStart) / (1000 * 60 * 60 * 24));
-
+    const diffDays = getDayDiff(examDate, now);
     return diffDays > 0 ? `${diffDays} gün kaldı` : 'Bugün!';
+}
+
+// Kredi/AKTS ağırlıklı 100'lük ortalama hesaplama
+function computeOverall100Average(grades) {
+    if (!grades || grades.length === 0) return { avg: null, isWeighted: false };
+    const byCourse = {};
+    grades.forEach(g => {
+        if (!byCourse[g.course_id]) {
+            byCourse[g.course_id] = { wSum: 0, wTotal: 0, ects: g.ects ? Number(g.ects) : 0 };
+        }
+        byCourse[g.course_id].wSum += Number(g.score) * Number(g.weight);
+        byCourse[g.course_id].wTotal += Number(g.weight);
+    });
+
+    const coursesArr = Object.values(byCourse)
+        .filter(c => c.wTotal > 0)
+        .map(c => ({ avg: c.wSum / c.wTotal, ects: c.ects }));
+
+    if (coursesArr.length === 0) return { avg: null, isWeighted: false };
+
+    const totalEcts = coursesArr.reduce((acc, c) => acc + (c.ects > 0 ? c.ects : 0), 0);
+    if (totalEcts > 0) {
+        const weighted = coursesArr.reduce((acc, c) => acc + (c.ects > 0 ? c.avg * c.ects : 0), 0) / totalEcts;
+        return { avg: weighted, isWeighted: true };
+    }
+    const plain = coursesArr.reduce((acc, c) => acc + c.avg, 0) / coursesArr.length;
+    return { avg: plain, isWeighted: false };
 }
 
 function renderAssignmentCard(item, showActions = true) {
@@ -235,8 +526,8 @@ function renderAssignmentCard(item, showActions = true) {
     return `
         <div class="assignment-item ${item.is_completed ? 'completed' : ''}">
             <div class="assignment-left">
-                <input type="checkbox" class="assignment-checkbox" 
-                    ${item.is_completed ? 'checked' : ''} 
+                <input type="checkbox" class="assignment-checkbox"
+                    ${item.is_completed ? 'checked' : ''}
                     onchange="toggleAssignment(${item.id})">
                 <div>
                     <div class="assignment-title">${escapeHtml(item.title)}</div>
@@ -245,7 +536,10 @@ function renderAssignmentCard(item, showActions = true) {
                         <span class="badge" style="background: ${item.course_color}25; color: ${item.course_color};">
                             ${escapeHtml(courseLabel)}
                         </span>
+                        ${getStatusBadge(item)}
                         ${getPriorityBadge(item.priority)}
+                        ${getDueBadgeHtml(item.due_date, item.is_completed)}
+                        ${item.start_date ? `<span class="due-text">Başlangıç: ${formatShortDate(item.start_date)}</span>` : ''}
                         <span class="due-text ${isOverdue ? 'overdue' : ''}">
                             ${isOverdue ? 'Gecikti: ' : 'Son Teslim: '}${formatDate(item.due_date)}
                         </span>
@@ -265,32 +559,47 @@ function renderAssignmentCard(item, showActions = true) {
 // --- 1. DASHBOARD ---
 async function loadDashboard() {
     try {
-        const [data, exams, schedules, courses] = await Promise.all([
+        const [data, exams, schedules, courses, assignments, grades, studyData] = await Promise.all([
             api.get('/dashboard'),
             api.get('/exams'),
             api.get('/schedules'),
-            api.get('/courses')
+            api.get('/courses'),
+            api.get('/assignments'),
+            api.get('/grades'),
+            api.get('/study')
         ]);
 
         allCourses = courses;
         allSchedules = schedules;
+        allExams = exams;
+        allAssignments = assignments;
+        allGrades = grades;
 
+        const now = new Date();
+        const upcoming7 = assignments
+            .filter(a => !a.is_completed && getDayDiff(new Date(a.due_date), now) >= 0 && getDayDiff(new Date(a.due_date), now) <= 7)
+            .sort((a, b) => new Date(a.due_date) - new Date(b.due_date));
+
+        const overallInfo = computeOverall100Average(grades);
         document.getElementById('statTotalCourses').textContent = data.stats.totalCourses;
         document.getElementById('statPending').textContent = data.stats.pendingAssignments;
         document.getElementById('statCompleted').textContent = data.stats.completedAssignments;
         document.getElementById('statOverdue').textContent = data.stats.overdueAssignments;
+        const up7El = document.getElementById('statUpcoming7');
+        if (up7El) up7El.textContent = upcoming7.length;
+        const avgEl = document.getElementById('statGeneralAvg');
+        if (avgEl) avgEl.textContent = overallInfo.avg !== null ? overallInfo.avg.toFixed(1) : '—';
 
-        // Devamsızlık Uyarıları (Sınırına 1 kala sarı, ulaştı/geçti kırmızı)
+        updateNotifications(assignments, exams);
+
+        // Devamsızlık Uyarıları
         const alertBox = document.getElementById('dashAbsenceAlerts');
         if (alertBox) {
             if (isUniversityUser()) {
                 const alerts = courses.filter(c => {
                     if (c.max_absences === null || c.max_absences === undefined || c.max_absences === '') return false;
-                    const max = Number(c.max_absences);
-                    const used = Number(c.total_absences || 0);
-                    return used >= max - 1 && max >= 0 && used > 0;
+                    return Number(c.total_absences || 0) >= Number(c.max_absences) - 1 && Number(c.total_absences || 0) > 0;
                 });
-
                 if (alerts.length > 0) {
                     alertBox.style.display = 'flex';
                     alertBox.style.flexDirection = 'column';
@@ -302,16 +611,11 @@ async function loadDashboard() {
                         const bg = isDanger ? 'rgba(239, 68, 68, 0.14)' : 'rgba(245, 158, 11, 0.14)';
                         const border = isDanger ? 'rgba(239, 68, 68, 0.45)' : 'rgba(245, 158, 11, 0.45)';
                         const color = isDanger ? 'var(--danger)' : '#d97706';
-                        const msg = isDanger
-                            ? `Devamsızlık sınırına ulaştın/aştın! (${used} / ${max})`
-                            : `Devamsızlık sınırına sadece 1 hakkın kaldı! (${used} / ${max})`;
-
-                        return `
-                            <div style="background:${bg}; border:1px solid ${border}; color:${color}; padding:10px 14px; border-radius:10px; font-size:0.88rem; font-weight:600; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-                                <span><strong>${escapeHtml(c.course_name)}:</strong> ${msg}</span>
-                                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.75rem;" onclick="document.querySelector('.nav-item[data-view=courses]').click()">Derslere Git</button>
-                            </div>
-                        `;
+                        const msg = isDanger ? `Devamsızlık sınırına ulaştın/aştın! (${used} / ${max})` : `Devamsızlık sınırına sadece 1 hakkın kaldı! (${used} / ${max})`;
+                        return `<div style="background:${bg}; border:1px solid ${border}; color:${color}; padding:10px 14px; border-radius:10px; font-size:0.88rem; font-weight:600; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                            <span><strong>${escapeHtml(c.course_name)}:</strong> ${msg}</span>
+                            <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.75rem;" onclick="switchView('courses')">Derslere Git</button>
+                        </div>`;
                     }).join('');
                 } else {
                     alertBox.style.display = 'none';
@@ -319,73 +623,102 @@ async function loadDashboard() {
                 }
             } else {
                 alertBox.style.display = 'none';
-                alertBox.innerHTML = '';
             }
         }
 
-        // Bugünün Dersleri
+        const todayTasksEl = document.getElementById('dashTodayTasksList');
+        if (todayTasksEl) {
+            const todayTasks = assignments.filter(a => getDayDiff(new Date(a.due_date), now) === 0);
+            todayTasksEl.innerHTML = todayTasks.length === 0
+                ? `<div class="empty-state">Bugün teslim edilmesi gereken ödev yok.</div>`
+                : todayTasks.map(item => renderAssignmentCard(item, true)).join('');
+        }
+
+        const upcomingEl = document.getElementById('dashUpcomingList');
+        if (upcomingEl) {
+            upcomingEl.innerHTML = upcoming7.length === 0
+                ? `<div class="empty-state">Önümüzdeki 7 gün içinde teslim yok.</div>`
+                : upcoming7.slice(0, 6).map(item => renderAssignmentCard(item, false)).join('');
+        }
+
+        const weeklyBadge = document.getElementById('weeklyStudyBadge');
+        if (weeklyBadge) weeklyBadge.textContent = `${studyData.summary.week_minutes || 0} dk`;
+
+        const weeklyBox = document.getElementById('weeklySummaryBox');
+        if (weeklyBox) {
+            const dayLabels = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+            const days = [];
+            for (let i = 6; i >= 0; i--) {
+                const d = new Date(now);
+                d.setDate(now.getDate() - i);
+                days.push({ key: d.toISOString().split('T')[0], label: dayLabels[d.getDay()], minutes: 0 });
+            }
+            (studyData.sessions || []).forEach(s => {
+                const found = days.find(d => d.key === new Date(s.study_date).toISOString().split('T')[0]);
+                if (found) found.minutes += Number(s.duration_minutes || 0);
+            });
+            const maxMins = Math.max(30, ...days.map(d => d.minutes));
+            const totalTasks = data.stats.pendingAssignments + data.stats.completedAssignments;
+            const completedPct = totalTasks > 0 ? Math.round((data.stats.completedAssignments / totalTasks) * 100) : 0;
+
+            weeklyBox.innerHTML = `
+                <div style="display:flex; justify-content:space-between; font-size:0.82rem; color:var(--text-muted); margin-bottom:4px;">
+                    <span>Ödev Tamamlama: <strong style="color:var(--text-main);">${data.stats.completedAssignments} / ${totalTasks}</strong></span>
+                    <strong style="color:var(--accent-emerald);">%${completedPct}</strong>
+                </div>
+                <div class="progress-track" style="margin-bottom:12px;">
+                    <div class="progress-fill" style="width:${completedPct}%; background:linear-gradient(90deg, #10b981, #06b6d4);"></div>
+                </div>
+                <div class="weekly-bars-grid">
+                    ${days.map(d => `
+                        <div class="weekly-bar-col" title="${d.minutes} dk">
+                            <span class="weekly-bar-val">${d.minutes > 0 ? d.minutes : ''}</span>
+                            <div class="weekly-bar-fill" style="height:${Math.max(5, Math.round((d.minutes / maxMins) * 100))}%;"></div>
+                            <span class="weekly-bar-label">${d.label}</span>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
         const todayScheduleEl = document.getElementById('dashTodayScheduleList');
         if (todayScheduleEl) {
-            const jsDay = new Date().getDay(); // 0=Pazar, 1=Pzt ... 6=Cmt
-            const dbDay = jsDay === 0 ? 7 : jsDay;
-            const todaySlots = schedules
-                .filter(s => Number(s.day_of_week) === dbDay)
-                .sort((a, b) => a.start_time.localeCompare(b.start_time));
-
-            if (todaySlots.length === 0) {
-                todayScheduleEl.innerHTML = `<div class="empty-state">Bugün programında ders yok, keyfine bak veya çalışma seansı başlat!</div>`;
-            } else {
-                todayScheduleEl.innerHTML = todaySlots.map(slot => `
+            const dbDay = now.getDay() === 0 ? 7 : now.getDay();
+            const todaySlots = schedules.filter(s => Number(s.day_of_week) === dbDay).sort((a, b) => a.start_time.localeCompare(b.start_time));
+            todayScheduleEl.innerHTML = todaySlots.length === 0
+                ? `<div class="empty-state">Bugün programında ders yok, keyfine bak veya çalışma seansı başlat!</div>`
+                : todaySlots.map(slot => `
                     <div class="assignment-item" style="border-left: 4px solid ${slot.course_color};">
-                        <div class="assignment-left">
-                            <div>
-                                <div class="assignment-title">${escapeHtml(slot.course_name)}</div>
-                                <div class="badges-row">
-                                    <span class="badge" style="background: ${slot.course_color}25; color: ${slot.course_color};">
-                                        ${slot.start_time.slice(0, 5)} - ${slot.end_time.slice(0, 5)}
-                                    </span>
-                                    ${slot.classroom ? `<span class="due-text">${escapeHtml(slot.classroom)}</span>` : ''}
-                                </div>
+                        <div class="assignment-left"><div>
+                            <div class="assignment-title">${escapeHtml(slot.course_name)}</div>
+                            <div class="badges-row">
+                                <span class="badge" style="background: ${slot.course_color}25; color: ${slot.course_color};">${slot.start_time.slice(0, 5)} - ${slot.end_time.slice(0, 5)}</span>
+                                ${slot.classroom ? `<span class="due-text">${escapeHtml(slot.classroom)}</span>` : ''}
                             </div>
-                        </div>
+                        </div></div>
                     </div>
                 `).join('');
-            }
         }
 
-        // Yaklaşan Sınavlar
-        const now = new Date();
         const upcomingExams = exams.filter(ex => new Date(ex.exam_date) >= now).slice(0, 4);
         const dashExamsEl = document.getElementById('dashExamsList');
         if (dashExamsEl) {
-            if (upcomingExams.length === 0) {
-                dashExamsEl.innerHTML = `<div class="empty-state">Yaklaşan sınav bulunmuyor.</div>`;
-            } else {
-                dashExamsEl.innerHTML = upcomingExams.map(ex => {
-                    const countdownText = getExamCountdownText(ex.exam_date, now);
-                    const courseLabel = ex.course_code ? `${ex.course_code} - ${ex.course_name}` : ex.course_name;
-                    return `
-                        <div class="assignment-item">
-                            <div class="assignment-left">
-                                <div>
-                                    <div class="assignment-title">${escapeHtml(ex.exam_type)} — ${escapeHtml(courseLabel)}</div>
-                                    <div class="badges-row">
-                                        <span class="badge" style="background: ${ex.course_color}25; color: ${ex.course_color};">
-                                            ${formatDate(ex.exam_date)}
-                                        </span>
-                                        <span class="countdown-pill">${countdownText}</span>
-                                    </div>
-                                </div>
+            dashExamsEl.innerHTML = upcomingExams.length === 0
+                ? `<div class="empty-state">Yaklaşan sınav bulunmuyor.</div>`
+                : upcomingExams.map(ex => `
+                    <div class="assignment-item">
+                        <div class="assignment-left"><div>
+                            <div class="assignment-title">${escapeHtml(ex.exam_type)} — ${escapeHtml(ex.course_code ? `${ex.course_code} - ${ex.course_name}` : ex.course_name)}</div>
+                            <div class="badges-row">
+                                <span class="badge" style="background: ${ex.course_color}25; color: ${ex.course_color};">${formatDate(ex.exam_date)}</span>
+                                <span class="countdown-pill">${getExamCountdownText(ex.exam_date, now)}</span>
                             </div>
-                        </div>
-                    `;
-                }).join('');
-            }
+                        </div></div>
+                    </div>
+                `).join('');
         }
 
-        renderList('dashUpcomingList', data.upcoming, 'Yaklaşan ödev bulunmuyor.');
         renderList('dashOverdueList', data.overdue, 'Gecikmiş ödev yok, harika!');
-        renderList('dashRecentList', data.recent, 'Henüz ödev eklenmemiş.');
     } catch (err) {
         console.error(err);
     }
@@ -393,14 +726,13 @@ async function loadDashboard() {
 
 function renderList(containerId, items, emptyMessage) {
     const container = document.getElementById(containerId);
-    if (!items || items.length === 0) {
-        container.innerHTML = `<div class="empty-state">${emptyMessage}</div>`;
-        return;
-    }
-    container.innerHTML = items.map(item => renderAssignmentCard(item, false)).join('');
+    if (!container) return;
+    container.innerHTML = (!items || items.length === 0)
+        ? `<div class="empty-state">${emptyMessage}</div>`
+        : items.map(item => renderAssignmentCard(item, false)).join('');
 }
 
-// --- 2. DERSLER & DEVAMSIZLIK TAKİBİ ---
+// --- 2. DERSLER ---
 async function loadCourses() {
     try {
         allCourses = await api.get('/courses');
@@ -413,36 +745,25 @@ async function loadCourses() {
         }
 
         const showAbsence = isUniversityUser();
-
         grid.innerHTML = allCourses.map(c => {
             let absenceHtml = '';
-
             if (showAbsence) {
                 const used = Number(c.total_absences || 0);
                 const hasLimit = c.max_absences !== null && c.max_absences !== undefined && c.max_absences !== '';
                 const max = hasLimit ? Number(c.max_absences) : null;
                 const dates = Array.isArray(c.absences) ? c.absences : [];
-
                 let statusColor = 'var(--text-muted)';
                 let statusText = 'Sınır belirtilmedi';
-                if (hasLimit && max > 0) {
+                if (hasLimit && max >= 0) {
                     statusText = `${used} / ${max}`;
-                    if (used >= max) statusColor = 'var(--danger)';
-                    else if (used === max - 1) statusColor = 'var(--warning, #f59e0b)';
-                    else statusColor = 'var(--accent-emerald, #10b981)';
-                } else if (hasLimit && max === 0) {
-                    statusText = `${used} / 0`;
-                    statusColor = used > 0 ? 'var(--danger)' : 'var(--accent-emerald, #10b981)';
+                    statusColor = used >= max ? 'var(--danger)' : (used === max - 1 ? '#f59e0b' : 'var(--accent-emerald)');
                 }
-
                 const datesHtml = dates.length > 0
                     ? `<div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
-                        ${dates.map(ab => `
-                            <span class="badge" style="background: rgba(239,68,68,0.12); color: var(--danger); display:inline-flex; align-items:center; gap:4px;" title="${escapeHtml(ab.notes || '')}">
-                                ${formatShortDate(ab.absence_date)}
-                                <button type="button" onclick="deleteAbsence(${ab.id})" style="border:none; background:none; color:inherit; cursor:pointer; font-weight:700; padding:0 2px;">&times;</button>
-                            </span>
-                        `).join('')}
+                        ${dates.map(ab => `<span class="badge" style="background: rgba(239,68,68,0.12); color: var(--danger); display:inline-flex; align-items:center; gap:4px;" title="${escapeHtml(ab.notes || '')}">
+                            ${formatShortDate(ab.absence_date)}
+                            <button type="button" onclick="deleteAbsence(${ab.id})" style="border:none; background:none; color:inherit; cursor:pointer; font-weight:700; padding:0 2px;">&times;</button>
+                        </span>`).join('')}
                        </div>`
                     : `<div style="font-size:0.78rem; color:var(--text-muted); margin-top:6px;">Devamsızlık kaydı yok</div>`;
 
@@ -451,7 +772,6 @@ async function loadCourses() {
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                             <div style="font-size:0.84rem; font-weight:600;">
                                 Devamsızlık: <span style="color:${statusColor};">${hasLimit ? statusText : used}</span>
-                                ${!hasLimit ? `<span style="font-size:0.75rem; color:var(--text-muted); font-weight:400;">(${statusText})</span>` : ''}
                             </div>
                             <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.75rem;" onclick="openAbsenceModal(${c.id})">+ Ekle</button>
                         </div>
@@ -465,8 +785,14 @@ async function loadCourses() {
                     <div>
                         ${c.course_code ? `<span class="course-code-badge">${escapeHtml(c.course_code)}</span>` : ''}
                         <h3 class="course-title">${escapeHtml(c.course_name)}</h3>
-                        <div class="course-meta">
-                            Toplam ${c.total_assignments} ödev • ${c.pending_assignments} bekliyor
+                        <div class="course-extra-meta">
+                            ${c.instructor ? `<span class="course-meta-pill">${escapeHtml(c.instructor)}</span>` : ''}
+                            ${c.ects !== null && c.ects !== undefined && c.ects !== '' ? `<span class="course-meta-pill">${Number(c.ects)} Kredi/AKTS</span>` : ''}
+                        </div>
+                        <div class="course-meta">Toplam ${c.total_assignments} ödev • ${c.pending_assignments} bekliyor</div>
+                        <div class="course-quick-links">
+                            <button type="button" class="btn btn-outline btn-sm" onclick="goToCourseAssignments(${c.id})">Ödevleri Gör</button>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="switchView('grades')">Notlara Git</button>
                         </div>
                         ${absenceHtml}
                     </div>
@@ -483,29 +809,22 @@ async function loadCourses() {
 }
 
 function updateCourseSelects() {
-    const optionsHtml = allCourses.map(c => {
-        const label = c.course_code ? `${c.course_code} - ${c.course_name}` : c.course_name;
-        return `<option value="${c.id}">${escapeHtml(label)}</option>`;
-    }).join('');
-
+    const optionsHtml = allCourses.map(c => `<option value="${c.id}">${escapeHtml(c.course_code ? `${c.course_code} - ${c.course_name}` : c.course_name)}</option>`).join('');
     ['assignCourse', 'examCourse', 'gradeCourse', 'schedCourse'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = optionsHtml;
     });
-
     const filterSelect = document.getElementById('filterCourse');
     if (filterSelect) filterSelect.innerHTML = `<option value="">Tüm Dersler</option>` + optionsHtml;
-
     const studySelect = document.getElementById('studyCourse');
     if (studySelect) studySelect.innerHTML = `<option value="">Genel Çalışma</option>` + optionsHtml;
-
     const pomoSelect = document.getElementById('pomoCourseSelect');
     if (pomoSelect) pomoSelect.innerHTML = `<option value="">Genel Çalışma</option>` + optionsHtml;
 }
 
 function requireCourseCheck() {
     if (allCourses.length === 0) {
-        alert('Bu işlem için önce en az bir ders eklemelisin.');
+        showToast('Önce en az bir ders eklemelisin.', 'warning');
         openCourseModal();
         return false;
     }
@@ -515,9 +834,7 @@ function requireCourseCheck() {
 function openCourseModal(course = null) {
     document.getElementById('courseForm').reset();
     const absGroup = document.getElementById('courseMaxAbsenceGroup');
-    if (absGroup) {
-        absGroup.style.display = isUniversityUser() ? 'block' : 'none';
-    }
+    if (absGroup) absGroup.style.display = isUniversityUser() ? 'block' : 'none';
 
     if (course) {
         document.getElementById('courseModalTitle').textContent = 'Dersi Düzenle';
@@ -525,14 +842,14 @@ function openCourseModal(course = null) {
         document.getElementById('courseCode').value = course.course_code || '';
         document.getElementById('courseName').value = course.course_name;
         document.getElementById('courseColor').value = course.color || '#6366f1';
+        if (document.getElementById('courseInstructor')) document.getElementById('courseInstructor').value = course.instructor || '';
+        if (document.getElementById('courseEcts')) document.getElementById('courseEcts').value = course.ects !== null && course.ects !== undefined ? course.ects : '';
         const maxEl = document.getElementById('courseMaxAbsences');
         if (maxEl) maxEl.value = (course.max_absences !== null && course.max_absences !== undefined) ? course.max_absences : '';
     } else {
         document.getElementById('courseModalTitle').textContent = 'Yeni Ders Ekle';
         document.getElementById('courseId').value = '';
         document.getElementById('courseColor').value = '#6366f1';
-        const maxEl = document.getElementById('courseMaxAbsences');
-        if (maxEl) maxEl.value = '';
     }
     document.getElementById('courseModal').classList.add('open');
 }
@@ -545,20 +862,21 @@ function editCourse(id) {
 document.getElementById('courseForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = document.getElementById('courseId').value;
-    const maxAbsInput = document.getElementById('courseMaxAbsences');
-    const maxVal = maxAbsInput ? maxAbsInput.value.trim() : '';
-
+    const maxVal = document.getElementById('courseMaxAbsences')?.value.trim() || '';
+    const ectsVal = document.getElementById('courseEcts')?.value.trim() || '';
     const payload = {
         course_code: document.getElementById('courseCode').value,
         course_name: document.getElementById('courseName').value,
         color: document.getElementById('courseColor').value,
+        instructor: document.getElementById('courseInstructor')?.value || '',
+        ects: ectsVal === '' ? null : Number(ectsVal),
         max_absences: maxVal === '' ? null : Number(maxVal)
     };
-
     try {
         if (id) await api.put(`/courses/${id}`, payload);
         else await api.post('/courses', payload);
         closeModal('courseModal');
+        showToast(id ? 'Ders güncellendi.' : 'Ders eklendi.');
         await loadCourses();
         loadDashboard();
     } catch (err) {
@@ -570,6 +888,7 @@ async function deleteCourse(id) {
     if (!confirm('Bu dersi silersen derse ait tüm ödev, sınav ve notlar da silinecek. Emin misin?')) return;
     try {
         await api.delete(`/courses/${id}`);
+        showToast('Ders silindi.', 'info');
         await loadCourses();
         loadDashboard();
     } catch (err) {
@@ -577,7 +896,7 @@ async function deleteCourse(id) {
     }
 }
 
-// --- DEVAMSIZLIK İŞLEMLERİ ---
+// --- DEVAMSIZLIK ---
 function openAbsenceModal(courseId) {
     document.getElementById('absenceForm').reset();
     document.getElementById('absenceCourseId').value = courseId;
@@ -587,15 +906,14 @@ function openAbsenceModal(courseId) {
 
 document.getElementById('absenceForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const payload = {
-        course_id: document.getElementById('absenceCourseId').value,
-        absence_date: document.getElementById('absenceDate').value,
-        notes: document.getElementById('absenceNotes').value
-    };
-
     try {
-        await api.post('/absences', payload);
+        await api.post('/absences', {
+            course_id: document.getElementById('absenceCourseId').value,
+            absence_date: document.getElementById('absenceDate').value,
+            notes: document.getElementById('absenceNotes').value
+        });
         closeModal('absenceModal');
+        showToast('Devamsızlık kaydedildi.', 'info');
         await loadCourses();
         loadDashboard();
     } catch (err) {
@@ -619,7 +937,6 @@ async function loadAssignments() {
     const search = document.getElementById('filterSearch').value;
     const course_id = document.getElementById('filterCourse').value;
     const status = document.getElementById('filterStatus').value;
-
     const params = new URLSearchParams();
     if (search) params.append('search', search);
     if (course_id) params.append('course_id', course_id);
@@ -628,12 +945,9 @@ async function loadAssignments() {
     try {
         allAssignments = await api.get(`/assignments?${params.toString()}`);
         const container = document.getElementById('allAssignmentsList');
-
-        if (allAssignments.length === 0) {
-            container.innerHTML = `<div class="empty-state">Kriterlere uygun ödev bulunamadı.</div>`;
-            return;
-        }
-        container.innerHTML = allAssignments.map(a => renderAssignmentCard(a, true)).join('');
+        container.innerHTML = allAssignments.length === 0
+            ? `<div class="empty-state">Kriterlere uygun ödev bulunamadı.</div>`
+            : allAssignments.map(a => renderAssignmentCard(a, true)).join('');
     } catch (err) {
         console.error(err);
     }
@@ -641,7 +955,6 @@ async function loadAssignments() {
 
 function openAssignmentModal(assignment = null) {
     if (!requireCourseCheck()) return;
-
     document.getElementById('assignmentForm').reset();
     if (assignment) {
         document.getElementById('assignmentModalTitle').textContent = 'Ödevi Düzenle';
@@ -649,35 +962,42 @@ function openAssignmentModal(assignment = null) {
         document.getElementById('assignCourse').value = assignment.course_id;
         document.getElementById('assignTitle').value = assignment.title;
         document.getElementById('assignDesc').value = assignment.description || '';
+        if (document.getElementById('assignStartDate')) document.getElementById('assignStartDate').value = toDatetimeLocalInput(assignment.start_date);
         document.getElementById('assignDueDate').value = toDatetimeLocalInput(assignment.due_date);
         document.getElementById('assignPriority').value = assignment.priority;
+        if (document.getElementById('assignStatus')) document.getElementById('assignStatus').value = assignment.is_completed ? 'completed' : (assignment.status || 'pending');
     } else {
         document.getElementById('assignmentModalTitle').textContent = 'Yeni Ödev Ekle';
         document.getElementById('assignmentId').value = '';
+        if (document.getElementById('assignStatus')) document.getElementById('assignStatus').value = 'pending';
     }
     document.getElementById('assignmentModal').classList.add('open');
 }
 
 function editAssignment(id) {
-    const assignment = allAssignments.find(a => a.id === id);
-    if (assignment) openAssignmentModal(assignment);
+    const a = allAssignments.find(x => x.id === id);
+    if (a) openAssignmentModal(a);
 }
 
 document.getElementById('assignmentForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = document.getElementById('assignmentId').value;
+    const status = document.getElementById('assignStatus')?.value || 'pending';
     const payload = {
         course_id: document.getElementById('assignCourse').value,
         title: document.getElementById('assignTitle').value,
         description: document.getElementById('assignDesc').value,
+        start_date: document.getElementById('assignStartDate')?.value || null,
         due_date: document.getElementById('assignDueDate').value,
-        priority: document.getElementById('assignPriority').value
+        priority: document.getElementById('assignPriority').value,
+        status,
+        is_completed: status === 'completed'
     };
-
     try {
         if (id) await api.put(`/assignments/${id}`, payload);
         else await api.post('/assignments', payload);
         closeModal('assignmentModal');
+        showToast(id ? 'Ödev güncellendi.' : 'Ödev eklendi.');
         loadDashboard();
         loadAssignments();
         loadCourses();
@@ -688,7 +1008,8 @@ document.getElementById('assignmentForm').addEventListener('submit', async (e) =
 
 async function toggleAssignment(id) {
     try {
-        await api.patch(`/assignments/${id}/toggle`);
+        const updated = await api.patch(`/assignments/${id}/toggle`);
+        showToast(updated.is_completed ? 'Ödev tamamlandı!' : 'Ödev tekrar aktif edildi.', updated.is_completed ? 'success' : 'info');
         loadDashboard();
         loadAssignments();
         loadCourses();
@@ -701,6 +1022,7 @@ async function deleteAssignment(id) {
     if (!confirm('Bu ödevi silmek istediğine emin misin?')) return;
     try {
         await api.delete(`/assignments/${id}`);
+        showToast('Ödev silindi.', 'info');
         loadDashboard();
         loadAssignments();
         loadCourses();
@@ -717,7 +1039,6 @@ document.getElementById('filterStatus').addEventListener('change', loadAssignmen
 function openExamModal(exam = null) {
     if (!requireCourseCheck()) return;
     document.getElementById('examForm').reset();
-
     if (exam) {
         document.getElementById('examModalTitle').textContent = 'Sınavı Düzenle';
         document.getElementById('examId').value = exam.id;
@@ -725,55 +1046,45 @@ function openExamModal(exam = null) {
         document.getElementById('examType').value = exam.exam_type;
         document.getElementById('examDate').value = toDatetimeLocalInput(exam.exam_date);
         document.getElementById('examNotes').value = exam.notes || '';
+        if (document.getElementById('examScore')) document.getElementById('examScore').value = exam.score !== null && exam.score !== undefined ? exam.score : '';
     } else {
         document.getElementById('examModalTitle').textContent = 'Yeni Sınav Ekle';
         document.getElementById('examId').value = '';
     }
-
     document.getElementById('examModal').classList.add('open');
 }
 
 function editExam(id) {
-    const exam = allExams.find(ex => ex.id === id);
-    if (exam) openExamModal(exam);
+    const ex = allExams.find(x => x.id === id);
+    if (ex) openExamModal(ex);
 }
 
 async function loadExams() {
     try {
         allExams = await api.get('/exams');
         const container = document.getElementById('examsList');
-
         if (allExams.length === 0) {
             container.innerHTML = `<div class="empty-state">Henüz planlanmış sınav bulunmuyor.</div>`;
             return;
         }
-
         const now = new Date();
-        container.innerHTML = allExams.map(ex => {
-            const countdownText = getExamCountdownText(ex.exam_date, now);
-            const courseLabel = ex.course_code ? `${ex.course_code} - ${ex.course_name}` : ex.course_name;
-
-            return `
-                <div class="assignment-item">
-                    <div class="assignment-left">
-                        <div>
-                            <div class="assignment-title">${escapeHtml(ex.exam_type)} — ${escapeHtml(courseLabel)}</div>
-                            ${ex.notes ? `<div class="assignment-desc">${escapeHtml(ex.notes)}</div>` : ''}
-                            <div class="badges-row">
-                                <span class="badge" style="background: ${ex.course_color}25; color: ${ex.course_color};">
-                                    ${formatDate(ex.exam_date)}
-                                </span>
-                                <span class="countdown-pill">${countdownText}</span>
-                            </div>
-                        </div>
+        container.innerHTML = allExams.map(ex => `
+            <div class="assignment-item">
+                <div class="assignment-left"><div>
+                    <div class="assignment-title">${escapeHtml(ex.exam_type)} — ${escapeHtml(ex.course_code ? `${ex.course_code} - ${ex.course_name}` : ex.course_name)}</div>
+                    ${ex.notes ? `<div class="assignment-desc">${escapeHtml(ex.notes)}</div>` : ''}
+                    <div class="badges-row">
+                        <span class="badge" style="background: ${ex.course_color}25; color: ${ex.course_color};">${formatDate(ex.exam_date)}</span>
+                        <span class="countdown-pill">${getExamCountdownText(ex.exam_date, now)}</span>
+                        ${ex.score !== null && ex.score !== undefined ? `<span class="badge" style="background: rgba(16,185,129,0.16); color: var(--accent-emerald);">Not: ${Number(ex.score)}</span>` : ''}
                     </div>
-                    <div style="display: flex; gap: 6px;">
-                        <button class="btn btn-outline btn-sm" onclick="editExam(${ex.id})">Düzenle</button>
-                        <button class="btn btn-danger-ghost btn-sm" onclick="deleteExam(${ex.id})">Sil</button>
-                    </div>
+                </div></div>
+                <div style="display: flex; gap: 6px;">
+                    <button class="btn btn-outline btn-sm" onclick="editExam(${ex.id})">Düzenle</button>
+                    <button class="btn btn-danger-ghost btn-sm" onclick="deleteExam(${ex.id})">Sil</button>
                 </div>
-            `;
-        }).join('');
+            </div>
+        `).join('');
     } catch (err) {
         console.error(err);
     }
@@ -782,17 +1093,19 @@ async function loadExams() {
 document.getElementById('examForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = document.getElementById('examId').value;
+    const scoreVal = document.getElementById('examScore')?.value.trim() || '';
     const payload = {
         course_id: document.getElementById('examCourse').value,
         exam_type: document.getElementById('examType').value,
         exam_date: document.getElementById('examDate').value,
-        notes: document.getElementById('examNotes').value
+        notes: document.getElementById('examNotes').value,
+        score: scoreVal === '' ? null : Number(scoreVal)
     };
-
     try {
         if (id) await api.put(`/exams/${id}`, payload);
         else await api.post('/exams', payload);
         closeModal('examModal');
+        showToast(id ? 'Sınav güncellendi.' : 'Sınav eklendi.');
         loadExams();
         loadDashboard();
     } catch (err) {
@@ -804,6 +1117,7 @@ async function deleteExam(id) {
     if (!confirm('Bu sınavı silmek istiyor musun?')) return;
     try {
         await api.delete(`/exams/${id}`);
+        showToast('Sınav silindi.', 'info');
         loadExams();
         loadDashboard();
     } catch (err) {
@@ -811,11 +1125,10 @@ async function deleteExam(id) {
     }
 }
 
-// --- 5. NOT TAKİBİ, DÜZENLEME & ORTALAMA SİMÜLATÖRÜ ---
+// --- 5. NOT TAKİBİ & ORTALAMA SİMÜLATÖRÜ ---
 function openGradeModal(grade = null) {
     if (!requireCourseCheck()) return;
     document.getElementById('gradeForm').reset();
-
     if (grade) {
         document.getElementById('gradeModalTitle').textContent = 'Notu Düzenle';
         document.getElementById('gradeId').value = grade.id;
@@ -827,39 +1140,49 @@ function openGradeModal(grade = null) {
         document.getElementById('gradeModalTitle').textContent = 'Not Ekle';
         document.getElementById('gradeId').value = '';
     }
-
     document.getElementById('gradeModal').classList.add('open');
 }
 
 function editGrade(id) {
-    const grade = allGrades.find(g => g.id === id);
-    if (grade) openGradeModal(grade);
+    const g = allGrades.find(x => x.id === id);
+    if (g) openGradeModal(g);
 }
 
 function calcTargetScore(courseId, earnedWeighted, remainingWeight) {
-    const targetInput = document.getElementById(`targetAvg_${courseId}`);
+    const target = Number(document.getElementById(`targetAvg_${courseId}`).value);
     const outEl = document.getElementById(`targetRes_${courseId}`);
-    const target = Number(targetInput.value);
-
     if (isNaN(target) || target < 0 || target > 100) {
         outEl.textContent = '0 - 100 arası hedef girin.';
         return;
     }
-
     const needed = ((target * 100) - earnedWeighted) / remainingWeight;
-    if (needed <= 0) {
-        outEl.innerHTML = `<strong style="color: var(--accent-emerald);">Hedefi şimdiden garantiledin!</strong>`;
-    } else if (needed > 100) {
-        outEl.innerHTML = `<strong style="color: var(--danger);">Gereken: ${needed.toFixed(1)} (100 üzeri)</strong>`;
-    } else {
-        outEl.innerHTML = `Kalan %${remainingWeight} için gereken not: <strong style="color: var(--primary);">${needed.toFixed(2)}</strong>`;
-    }
+    if (needed <= 0) outEl.innerHTML = `<strong style="color: var(--accent-emerald);">Hedefi şimdiden garantiledin!</strong>`;
+    else if (needed > 100) outEl.innerHTML = `<strong style="color: var(--danger);">Gereken: ${needed.toFixed(1)} (100 üzeri)</strong>`;
+    else outEl.innerHTML = `Kalan %${remainingWeight} için gereken not: <strong style="color: var(--primary);">${needed.toFixed(2)}</strong>`;
 }
 
 async function loadGrades() {
     try {
         allGrades = await api.get('/grades');
+        const bannerEl = document.getElementById('overallGpaBanner');
         const container = document.getElementById('gradesContainer');
+
+        const overallInfo = computeOverall100Average(allGrades);
+        if (bannerEl) {
+            if (overallInfo.avg !== null) {
+                bannerEl.innerHTML = `
+                    <div class="overall-gpa-banner">
+                        <div>
+                            <strong>Tahmini Dönem Ortalaması (100'lük Sistem)</strong>
+                            <div class="gpa-note">${overallInfo.isWeighted ? 'Girilen kredi/AKTS ağırlıklarına göre hesaplandı.' : 'Aritmetik ortalama olarak hesaplandı (AKTS girerseniz kredi ağırlıklı olur).'} Harf notu dönüşümleri kurumlara göre değişir.</div>
+                        </div>
+                        <span class="avg-pill" style="font-size:1.05rem; padding:8px 16px;">${overallInfo.avg.toFixed(2)} / 100</span>
+                    </div>
+                `;
+            } else {
+                bannerEl.innerHTML = '';
+            }
+        }
 
         if (allGrades.length === 0) {
             container.innerHTML = `<div class="empty-state">Henüz not girişi yapmadın.</div>`;
@@ -869,64 +1192,38 @@ async function loadGrades() {
         const grouped = {};
         allGrades.forEach(g => {
             if (!grouped[g.course_id]) {
-                grouped[g.course_id] = {
-                    course_id: g.course_id,
-                    course_name: g.course_name,
-                    course_code: g.course_code,
-                    color: g.course_color,
-                    items: []
-                };
+                grouped[g.course_id] = { course_id: g.course_id, course_name: g.course_name, course_code: g.course_code, color: g.course_color, ects: g.ects, items: [] };
             }
             grouped[g.course_id].items.push(g);
         });
 
         container.innerHTML = Object.values(grouped).map(group => {
-            let weightedSum = 0;
-            let totalWeight = 0;
-
-            group.items.forEach(item => {
-                weightedSum += Number(item.score) * Number(item.weight);
-                totalWeight += Number(item.weight);
-            });
-
+            let weightedSum = 0, totalWeight = 0;
+            group.items.forEach(item => { weightedSum += Number(item.score) * Number(item.weight); totalWeight += Number(item.weight); });
             const average = totalWeight > 0 ? (weightedSum / totalWeight).toFixed(2) : '0.00';
-            const title = group.course_code ? `${group.course_code} - ${group.course_name}` : group.course_name;
             const remainingWeight = 100 - totalWeight;
+            const title = group.course_code ? `${group.course_code} - ${group.course_name}` : group.course_name;
 
-            let simulatorHtml = '';
-            if (remainingWeight > 0) {
-                const defaultNeeded = Math.max(0, ((60 * 100) - weightedSum) / remainingWeight).toFixed(2);
-                simulatorHtml = `
-                    <div class="grade-sim-box">
-                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                            <strong>Hedef Ortalama:</strong>
-                            <input type="number" id="targetAvg_${group.course_id}" value="60" min="0" max="100"
-                                class="form-control" style="width: 78px; padding: 5px 8px;"
-                                oninput="calcTargetScore(${group.course_id}, ${weightedSum}, ${remainingWeight})">
-                        </div>
-                        <div id="targetRes_${group.course_id}">
-                            Kalan %${remainingWeight} için gereken not: <strong style="color: var(--primary);">${defaultNeeded}</strong>
-                        </div>
+            const simulatorHtml = remainingWeight > 0 ? `
+                <div class="grade-sim-box">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <strong>Hedef Ortalama:</strong>
+                        <input type="number" id="targetAvg_${group.course_id}" value="60" min="0" max="100" class="form-control" style="width:78px; padding:5px 8px;" oninput="calcTargetScore(${group.course_id}, ${weightedSum}, ${remainingWeight})">
                     </div>
-                `;
-            }
+                    <div id="targetRes_${group.course_id}">Kalan %${remainingWeight} için gereken not: <strong style="color:var(--primary);">${Math.max(0, ((60 * 100) - weightedSum) / remainingWeight).toFixed(2)}</strong></div>
+                </div>` : '';
 
             return `
                 <div class="grade-course-card" style="border-top: 5px solid ${group.color};">
                     <div class="grade-header">
-                        <h3 class="panel-title">${escapeHtml(title)}</h3>
-                        <span class="avg-pill">Ağırlıklı Ortalama: ${average} (Toplam Etki: %${totalWeight})</span>
+                        <h3 class="panel-title">${escapeHtml(title)} ${group.ects ? `<span class="course-meta-pill">${Number(group.ects)} AKTS</span>` : ''}</h3>
+                        <span class="avg-pill">Ağırlıklı Ortalama: ${average} (%${totalWeight})</span>
                     </div>
                     ${group.items.map(item => `
                         <div class="grade-row">
-                            <div>
-                                <strong>${escapeHtml(item.title)}</strong>
-                                <span style="color: var(--text-muted); font-size: 0.85rem; margin-left: 8px;">(Etki: %${Number(item.weight)})</span>
-                            </div>
-                            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                <span class="badge" style="background: rgba(99, 102, 241, 0.14); color: var(--primary); font-size: 0.9rem;">
-                                    ${Number(item.score)} Puan
-                                </span>
+                            <div><strong>${escapeHtml(item.title)}</strong> <span style="color:var(--text-muted); font-size:0.85rem; margin-left:8px;">(Etki: %${Number(item.weight)})</span></div>
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <span class="badge" style="background:rgba(99,102,241,0.14); color:var(--primary); font-size:0.9rem;">${Number(item.score)} Puan</span>
                                 <button class="btn btn-outline btn-sm no-print" onclick="editGrade(${item.id})">Düzenle</button>
                                 <button class="btn btn-danger-ghost btn-sm no-print" onclick="deleteGrade(${item.id})">Sil</button>
                             </div>
@@ -950,12 +1247,13 @@ document.getElementById('gradeForm').addEventListener('submit', async (e) => {
         score: document.getElementById('gradeScore').value,
         weight: document.getElementById('gradeWeight').value
     };
-
     try {
         if (id) await api.put(`/grades/${id}`, payload);
         else await api.post('/grades', payload);
         closeModal('gradeModal');
+        showToast(id ? 'Not güncellendi.' : 'Not kaydedildi.');
         loadGrades();
+        loadDashboard();
     } catch (err) {
         alert(err.message);
     }
@@ -966,6 +1264,7 @@ async function deleteGrade(id) {
     try {
         await api.delete(`/grades/${id}`);
         loadGrades();
+        loadDashboard();
     } catch (err) {
         alert(err.message);
     }
@@ -975,7 +1274,6 @@ async function deleteGrade(id) {
 function openScheduleModal(slot = null) {
     if (!requireCourseCheck()) return;
     document.getElementById('scheduleForm').reset();
-
     if (slot) {
         document.getElementById('scheduleModalTitle').textContent = 'Ders Saatini Düzenle';
         document.getElementById('scheduleId').value = slot.id;
@@ -988,7 +1286,6 @@ function openScheduleModal(slot = null) {
         document.getElementById('scheduleModalTitle').textContent = 'Ders Saati Ekle';
         document.getElementById('scheduleId').value = '';
     }
-
     document.getElementById('scheduleModal').classList.add('open');
 }
 
@@ -999,42 +1296,28 @@ function editSchedule(id) {
 
 async function loadSchedule() {
     const days = [
-        { id: 1, name: 'Pazartesi' },
-        { id: 2, name: 'Salı' },
-        { id: 3, name: 'Çarşamba' },
-        { id: 4, name: 'Perşembe' },
-        { id: 5, name: 'Cuma' },
-        { id: 6, name: 'Cumartesi' },
-        { id: 7, name: 'Pazar' }
+        { id: 1, name: 'Pazartesi' }, { id: 2, name: 'Salı' }, { id: 3, name: 'Çarşamba' },
+        { id: 4, name: 'Perşembe' }, { id: 5, name: 'Cuma' }, { id: 6, name: 'Cumartesi' }, { id: 7, name: 'Pazar' }
     ];
-
     try {
         allSchedules = await api.get('/schedules');
-        const grid = document.getElementById('scheduleGrid');
-
-        grid.innerHTML = days.map(day => {
+        document.getElementById('scheduleGrid').innerHTML = days.map(day => {
             const dayItems = allSchedules.filter(i => i.day_of_week === day.id);
             return `
                 <div class="day-column">
                     <div class="day-header">${day.name}</div>
-                    ${dayItems.length === 0
-                        ? `<div style="font-size: 0.82rem; color: var(--text-muted);">Ders yok</div>`
-                        : dayItems.map(slot => `
-                            <div class="schedule-slot" style="border-left-color: ${slot.course_color};">
-                                <div>
-                                    <div style="font-weight: 700; font-size: 0.9rem;">${escapeHtml(slot.course_name)}</div>
-                                    <div style="font-size: 0.8rem; color: var(--text-muted);">
-                                        ${slot.start_time.slice(0, 5)} - ${slot.end_time.slice(0, 5)}
-                                        ${slot.classroom ? `• ${escapeHtml(slot.classroom)}` : ''}
-                                    </div>
-                                </div>
-                                <div class="no-print" style="display: flex; gap: 4px; align-items: center;">
-                                    <button class="btn btn-outline btn-sm" style="padding: 2px 6px; font-size: 0.72rem;" onclick="editSchedule(${slot.id})">Düzenle</button>
-                                    <button class="btn btn-danger-ghost btn-sm" style="padding: 2px 6px;" onclick="deleteSchedule(${slot.id})">&times;</button>
-                                </div>
+                    ${dayItems.length === 0 ? `<div style="font-size:0.82rem; color:var(--text-muted);">Ders yok</div>` : dayItems.map(slot => `
+                        <div class="schedule-slot" style="border-left-color: ${slot.course_color};">
+                            <div>
+                                <div style="font-weight:700; font-size:0.9rem;">${escapeHtml(slot.course_name)}</div>
+                                <div style="font-size:0.8rem; color:var(--text-muted);">${slot.start_time.slice(0,5)} - ${slot.end_time.slice(0,5)} ${slot.classroom ? `• ${escapeHtml(slot.classroom)}` : ''}</div>
                             </div>
-                        `).join('')
-                    }
+                            <div class="no-print" style="display:flex; gap:4px; align-items:center;">
+                                <button class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:0.72rem;" onclick="editSchedule(${slot.id})">Düzenle</button>
+                                <button class="btn btn-danger-ghost btn-sm" style="padding:2px 6px;" onclick="deleteSchedule(${slot.id})">&times;</button>
+                            </div>
+                        </div>
+                    `).join('')}
                 </div>
             `;
         }).join('');
@@ -1048,24 +1331,13 @@ document.getElementById('scheduleForm').addEventListener('submit', async (e) => 
     const id = document.getElementById('scheduleId').value;
     const start_time = document.getElementById('schedStart').value;
     const end_time = document.getElementById('schedEnd').value;
-
-    if (end_time <= start_time) {
-        alert('Bitiş saati başlangıç saatinden sonra olmalıdır.');
-        return;
-    }
-
-    const payload = {
-        course_id: document.getElementById('schedCourse').value,
-        day_of_week: document.getElementById('schedDay').value,
-        start_time,
-        end_time,
-        classroom: document.getElementById('schedRoom').value
-    };
-
+    if (end_time <= start_time) { alert('Bitiş saati başlangıç saatinden sonra olmalıdır.'); return; }
+    const payload = { course_id: document.getElementById('schedCourse').value, day_of_week: document.getElementById('schedDay').value, start_time, end_time, classroom: document.getElementById('schedRoom').value };
     try {
         if (id) await api.put(`/schedules/${id}`, payload);
         else await api.post('/schedules', payload);
         closeModal('scheduleModal');
+        showToast('Ders programı güncellendi.');
         loadSchedule();
         loadDashboard();
     } catch (err) {
@@ -1083,307 +1355,145 @@ async function deleteSchedule(id) {
     }
 }
 
-// --- 7. ÇALIŞMA SÜRESİ & KALICI POMODORO ZAMANLAYICISI ---
-let pomoTotalSeconds = 25 * 60;
-let pomoRemainingSeconds = 25 * 60;
-let pomoInterval = null;
-let pomoEndTimestamp = null;
-let pomoCurrentLabel = 'Odaklanma';
-const POMO_STORAGE_KEY = 'odoventa_pomo_state';
-const PENDING_STUDY_KEY = 'odoventa_pending_study';
+// --- 7. POMODORO & ÇALIŞMA SÜRESİ ---
+let pomoTotalSeconds = 25 * 60, pomoRemainingSeconds = 25 * 60, pomoInterval = null, pomoEndTimestamp = null, pomoCurrentLabel = 'Odaklanma';
+const POMO_STORAGE_KEY = 'odoventa_pomo_state', PENDING_STUDY_KEY = 'odoventa_pending_study';
 
 function savePomoState(isRunning) {
-    localStorage.setItem(POMO_STORAGE_KEY, JSON.stringify({
-        totalSeconds: pomoTotalSeconds,
-        remainingSeconds: pomoRemainingSeconds,
-        label: pomoCurrentLabel,
-        isRunning,
-        endTimestamp: isRunning ? pomoEndTimestamp : null
-    }));
+    localStorage.setItem(POMO_STORAGE_KEY, JSON.stringify({ totalSeconds: pomoTotalSeconds, remainingSeconds: pomoRemainingSeconds, label: pomoCurrentLabel, isRunning, endTimestamp: isRunning ? pomoEndTimestamp : null }));
 }
-
-function clearPomoState() {
-    localStorage.removeItem(POMO_STORAGE_KEY);
-    document.title = 'Odoventa | Kontrol Paneli';
-}
-
+function clearPomoState() { localStorage.removeItem(POMO_STORAGE_KEY); document.title = 'Odoventa | Kontrol Paneli'; }
 function updatePomodoroDisplay() {
-    const mins = Math.floor(pomoRemainingSeconds / 60);
-    const secs = pomoRemainingSeconds % 60;
+    const mins = Math.floor(pomoRemainingSeconds / 60), secs = pomoRemainingSeconds % 60;
     const formatted = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
     const display = document.getElementById('pomoDisplay');
     if (display) display.textContent = formatted;
-
-    if (pomoInterval) {
-        document.title = `${formatted} - ${pomoCurrentLabel} | Odoventa`;
-    } else {
-        document.title = 'Odoventa | Kontrol Paneli';
-    }
+    document.title = pomoInterval ? `${formatted} - ${pomoCurrentLabel} | Odoventa` : 'Odoventa | Kontrol Paneli';
 }
-
 function setPomodoroMode(minutes, label, btnEl) {
-    clearInterval(pomoInterval);
-    pomoInterval = null;
-    pomoEndTimestamp = null;
-    pomoTotalSeconds = minutes * 60;
-    pomoRemainingSeconds = minutes * 60;
-    pomoCurrentLabel = label;
-    clearPomoState();
-
+    clearInterval(pomoInterval); pomoInterval = null; pomoEndTimestamp = null;
+    pomoTotalSeconds = minutes * 60; pomoRemainingSeconds = minutes * 60; pomoCurrentLabel = label; clearPomoState();
     document.querySelectorAll('.pomo-mode-btn').forEach(b => b.classList.remove('active'));
     if (btnEl) btnEl.classList.add('active');
-
     document.getElementById('pomoStartBtn').textContent = 'Başlat';
     document.getElementById('pomoStatusText').textContent = `${label} Oturumu Hazır`;
     updatePomodoroDisplay();
 }
-
-function playBeep() {
-    try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, ctx.currentTime);
-        gain.gain.setValueAtTime(0.2, ctx.currentTime);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.5);
-    } catch (e) {}
-}
-
 function startPomodoroTicker() {
-    const btn = document.getElementById('pomoStartBtn');
-    const statusEl = document.getElementById('pomoStatusText');
-    btn.textContent = 'Duraklat';
-    statusEl.textContent = `${pomoCurrentLabel} Devam Ediyor...`;
-    pomoEndTimestamp = Date.now() + (pomoRemainingSeconds * 1000);
-    savePomoState(true);
-
+    const btn = document.getElementById('pomoStartBtn'), statusEl = document.getElementById('pomoStatusText');
+    btn.textContent = 'Duraklat'; statusEl.textContent = `${pomoCurrentLabel} Devam Ediyor...`;
+    pomoEndTimestamp = Date.now() + (pomoRemainingSeconds * 1000); savePomoState(true);
     pomoInterval = setInterval(async () => {
         const left = Math.max(0, Math.ceil((pomoEndTimestamp - Date.now()) / 1000));
-        pomoRemainingSeconds = left;
-        updatePomodoroDisplay();
-
+        pomoRemainingSeconds = left; updatePomodoroDisplay();
         if (left <= 0) {
-            clearInterval(pomoInterval);
-            pomoInterval = null;
-            pomoEndTimestamp = null;
-            clearPomoState();
-            btn.textContent = 'Başlat';
-            statusEl.textContent = `${pomoCurrentLabel} Tamamlandı!`;
-            playBeep();
-
+            playPomodoroBeep();
+            clearInterval(pomoInterval); pomoInterval = null; pomoEndTimestamp = null; clearPomoState();
+            btn.textContent = 'Başlat'; statusEl.textContent = `${pomoCurrentLabel} Tamamlandı!`;
             if (pomoCurrentLabel === 'Odaklanma') {
-                const completedMinutes = Math.round(pomoTotalSeconds / 60);
-                await recordPomodoroMinutes(completedMinutes);
-                alert(`Tebrikler! ${completedMinutes} dakikalık odaklanma oturumu tamamlandı ve kaydedildi.`);
+                const m = Math.round(pomoTotalSeconds / 60);
+                await recordPomodoroMinutes(m);
+                showToast(`${m} dk odaklanma kaydedildi!`);
             } else {
-                alert('Mola süresi doldu! Yeni odak oturumuna başlayabilirsin.');
+                showToast('Mola bitti, yeni oturuma hazır!', 'info');
             }
             resetPomodoro();
         }
     }, 1000);
 }
-
 function togglePomodoro() {
-    const btn = document.getElementById('pomoStartBtn');
-    const statusEl = document.getElementById('pomoStatusText');
-
     if (pomoInterval) {
-        clearInterval(pomoInterval);
-        pomoInterval = null;
-        pomoEndTimestamp = null;
-        savePomoState(false);
-        btn.textContent = 'Devam Et';
-        statusEl.textContent = `${pomoCurrentLabel} Duraklatıldı`;
-        updatePomodoroDisplay();
-        return;
+        clearInterval(pomoInterval); pomoInterval = null; pomoEndTimestamp = null; savePomoState(false);
+        document.getElementById('pomoStartBtn').textContent = 'Devam Et';
+        document.getElementById('pomoStatusText').textContent = `${pomoCurrentLabel} Duraklatıldı`;
+        updatePomodoroDisplay(); return;
     }
-
     startPomodoroTicker();
 }
-
 function resetPomodoro() {
-    clearInterval(pomoInterval);
-    pomoInterval = null;
-    pomoEndTimestamp = null;
-    clearPomoState();
+    clearInterval(pomoInterval); pomoInterval = null; pomoEndTimestamp = null; clearPomoState();
     pomoRemainingSeconds = pomoTotalSeconds;
     document.getElementById('pomoStartBtn').textContent = 'Başlat';
     document.getElementById('pomoStatusText').textContent = `${pomoCurrentLabel} Oturumu Hazır`;
     updatePomodoroDisplay();
 }
-
 function restorePomodoroOnLoad() {
     try {
         const raw = localStorage.getItem(POMO_STORAGE_KEY);
         if (!raw) return;
         const st = JSON.parse(raw);
-        pomoTotalSeconds = st.totalSeconds || 1500;
-        pomoCurrentLabel = st.label || 'Odaklanma';
-
-        document.querySelectorAll('.pomo-mode-btn').forEach(b => {
-            b.classList.toggle('active', Number(b.getAttribute('data-mins')) === Math.round(pomoTotalSeconds / 60));
-        });
-
+        pomoTotalSeconds = st.totalSeconds || 1500; pomoCurrentLabel = st.label || 'Odaklanma';
         if (st.isRunning && st.endTimestamp) {
             const left = Math.ceil((st.endTimestamp - Date.now()) / 1000);
-            if (left > 0) {
-                pomoRemainingSeconds = left;
-                updatePomodoroDisplay();
-                startPomodoroTicker();
-            } else {
-                clearPomoState();
-                pomoRemainingSeconds = pomoTotalSeconds;
-                updatePomodoroDisplay();
-            }
+            if (left > 0) { pomoRemainingSeconds = left; updatePomodoroDisplay(); startPomodoroTicker(); }
+            else { clearPomoState(); }
         } else {
             pomoRemainingSeconds = st.remainingSeconds || pomoTotalSeconds;
-            document.getElementById('pomoStartBtn').textContent = 'Devam Et';
-            document.getElementById('pomoStatusText').textContent = `${pomoCurrentLabel} Duraklatıldı`;
             updatePomodoroDisplay();
         }
-    } catch (e) {
-        clearPomoState();
-    }
+    } catch (e) { clearPomoState(); }
 }
-
 async function saveCurrentPomodoro() {
-    const elapsedMinutes = Math.round((pomoTotalSeconds - pomoRemainingSeconds) / 60);
-    if (elapsedMinutes < 1) {
-        alert('Kaydedebilmek için en az 1 dakika çalışmış olmalısın.');
-        return;
-    }
-    await recordPomodoroMinutes(elapsedMinutes);
-    alert(`${elapsedMinutes} dakikalık çalışma süren kaydedildi!`);
+    const m = Math.round((pomoTotalSeconds - pomoRemainingSeconds) / 60);
+    if (m < 5) { showToast('Kaydetmek için en az 5 dakika odaklanmış olmalısın.', 'warning'); return; }
+    await recordPomodoroMinutes(m);
+    showToast(`${m} dk çalışma kaydedildi!`);
     resetPomodoro();
 }
-
 async function recordPomodoroMinutes(minutes) {
-    const courseId = document.getElementById('pomoCourseSelect').value || null;
-    const customNote = document.getElementById('pomoNoteInput').value.trim();
-    const payload = {
-        course_id: courseId,
-        duration_minutes: minutes,
-        notes: customNote || `Pomodoro (${minutes} dk)`
-    };
-
-    try {
-        await api.post('/study', payload);
-        loadStudySessions();
-    } catch (err) {
-        const pending = JSON.parse(localStorage.getItem(PENDING_STUDY_KEY) || '[]');
-        pending.push(payload);
-        localStorage.setItem(PENDING_STUDY_KEY, JSON.stringify(pending));
-    }
+    const payload = { course_id: document.getElementById('pomoCourseSelect').value || null, duration_minutes: minutes, notes: document.getElementById('pomoNoteInput').value.trim() || `Pomodoro (${minutes} dk)` };
+    try { await api.post('/study', payload); loadStudySessions(); loadDashboard(); }
+    catch (err) { const p = JSON.parse(localStorage.getItem(PENDING_STUDY_KEY) || '[]'); p.push(payload); localStorage.setItem(PENDING_STUDY_KEY, JSON.stringify(p)); }
 }
-
 async function flushPendingStudySessions() {
     const raw = localStorage.getItem(PENDING_STUDY_KEY);
     if (!raw) return;
-
-    let pending = [];
-    try {
-        pending = JSON.parse(raw);
-    } catch (e) {
-        localStorage.removeItem(PENDING_STUDY_KEY);
-        return;
-    }
-    if (!Array.isArray(pending) || pending.length === 0) return;
-
-    const remaining = [];
-    for (const item of pending) {
-        try {
-            await api.post('/study', item);
-        } catch (e) {
-            remaining.push(item);
-        }
-    }
-
-    if (remaining.length > 0) {
-        localStorage.setItem(PENDING_STUDY_KEY, JSON.stringify(remaining));
-    } else {
-        localStorage.removeItem(PENDING_STUDY_KEY);
-    }
+    let pending = []; try { pending = JSON.parse(raw); } catch (e) { localStorage.removeItem(PENDING_STUDY_KEY); return; }
+    const rem = [];
+    for (const item of pending) { try { await api.post('/study', item); } catch (e) { rem.push(item); } }
+    if (rem.length > 0) localStorage.setItem(PENDING_STUDY_KEY, JSON.stringify(rem));
+    else localStorage.removeItem(PENDING_STUDY_KEY);
 }
-
-function openStudyModal() {
-    document.getElementById('studyForm').reset();
-    document.getElementById('studyDate').value = new Date().toISOString().split('T')[0];
-    document.getElementById('studyModal').classList.add('open');
-}
-
+function openStudyModal() { document.getElementById('studyForm').reset(); document.getElementById('studyDate').value = new Date().toISOString().split('T')[0]; document.getElementById('studyModal').classList.add('open'); }
 async function loadStudySessions() {
     try {
         const data = await api.get('/study');
         document.getElementById('studyTodayVal').textContent = `${data.summary.today_minutes} dk`;
         document.getElementById('studyWeekVal').textContent = `${data.summary.week_minutes} dk`;
-        const totalHours = (data.summary.total_minutes / 60).toFixed(1);
-        document.getElementById('studyTotalVal').textContent = `${totalHours} sa`;
-
+        document.getElementById('studyTotalVal').textContent = `${(data.summary.total_minutes / 60).toFixed(1)} sa`;
         const container = document.getElementById('studySessionsList');
-        if (data.sessions.length === 0) {
-            container.innerHTML = `<div class="empty-state">Henüz çalışma kaydı eklemedin.</div>`;
-            return;
-        }
-
-        container.innerHTML = data.sessions.map(s => {
-            const courseName = s.course_name || 'Genel Çalışma';
-            const color = s.course_color || '#6366f1';
-            const dateStr = new Date(s.study_date).toLocaleDateString('tr-TR', { day: '2-digit', month: 'long', year: 'numeric' });
-
-            return `
-                <div class="assignment-item">
-                    <div class="assignment-left">
-                        <div>
-                            <div class="assignment-title">${escapeHtml(courseName)} — ${s.duration_minutes} dakika</div>
-                            ${s.notes ? `<div class="assignment-desc">${escapeHtml(s.notes)}</div>` : ''}
-                            <div class="badges-row">
-                                <span class="badge" style="background: ${color}25; color: ${color};">${dateStr}</span>
-                            </div>
-                        </div>
-                    </div>
-                    <button class="btn btn-danger-ghost btn-sm" onclick="deleteStudy(${s.id})">Sil</button>
-                </div>
-            `;
-        }).join('');
-    } catch (err) {
-        console.error(err);
-    }
+        container.innerHTML = data.sessions.length === 0 ? `<div class="empty-state">Henüz çalışma kaydı eklemedin.</div>` : data.sessions.map(s => `
+            <div class="assignment-item">
+                <div class="assignment-left"><div>
+                    <div class="assignment-title">${escapeHtml(s.course_name || 'Genel Çalışma')} — ${s.duration_minutes} dakika</div>
+                    ${s.notes ? `<div class="assignment-desc">${escapeHtml(s.notes)}</div>` : ''}
+                    <div class="badges-row"><span class="badge" style="background:${(s.course_color || '#6366f1')}25; color:${s.course_color || '#6366f1'};">${new Date(s.study_date).toLocaleDateString('tr-TR', { day:'2-digit', month:'long', year:'numeric' })}</span></div>
+                </div></div>
+                <button class="btn btn-danger-ghost btn-sm" onclick="deleteStudy(${s.id})">Sil</button>
+            </div>
+        `).join('');
+    } catch (err) { console.error(err); }
 }
-
 document.getElementById('studyForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-        await api.post('/study', {
-            course_id: document.getElementById('studyCourse').value || null,
-            duration_minutes: document.getElementById('studyMinutes').value,
-            study_date: document.getElementById('studyDate').value,
-            notes: document.getElementById('studyNotes').value
-        });
-        closeModal('studyModal');
-        loadStudySessions();
-    } catch (err) {
-        alert(err.message);
-    }
+        await api.post('/study', { course_id: document.getElementById('studyCourse').value || null, duration_minutes: document.getElementById('studyMinutes').value, study_date: document.getElementById('studyDate').value, notes: document.getElementById('studyNotes').value });
+        closeModal('studyModal'); showToast('Çalışma kaydı eklendi.'); loadStudySessions(); loadDashboard();
+    } catch (err) { alert(err.message); }
 });
+async function deleteStudy(id) { try { await api.delete(`/study/${id}`); loadStudySessions(); loadDashboard(); } catch (err) { alert(err.message); } }
 
-async function deleteStudy(id) {
-    try {
-        await api.delete(`/study/${id}`);
-        loadStudySessions();
-    } catch (err) {
-        alert(err.message);
-    }
+// --- 8. TAKVİM (AYLIK & HAFTALIK + AKADEMİK ETKİNLİKLER) ---
+function setCalendarView(mode) {
+    calendarViewMode = mode;
+    document.getElementById('calTabMonth')?.classList.toggle('active', mode === 'month');
+    document.getElementById('calTabWeek')?.classList.toggle('active', mode === 'week');
+    loadCalendar();
 }
 
-// --- 8. AYLIK TAKVİM & .ICS DIŞA AKTARMA ---
-let calCurrentDate = new Date();
-
-function changeCalendarMonth(delta) {
-    calCurrentDate.setMonth(calCurrentDate.getMonth() + delta);
+function changeCalendarPeriod(delta) {
+    if (calendarViewMode === 'week') calCurrentDate.setDate(calCurrentDate.getDate() + delta * 7);
+    else calCurrentDate.setMonth(calCurrentDate.getMonth() + delta);
     loadCalendar();
 }
 
@@ -1392,306 +1502,493 @@ function resetCalendarMonth() {
     loadCalendar();
 }
 
-async function exportCalendarICS() {
+function openEventModal() {
+    document.getElementById('eventForm').reset();
+    document.getElementById('eventDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('eventColor').value = '#8b5cf6';
+    document.getElementById('eventModal').classList.add('open');
+}
+
+document.getElementById('eventForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
     try {
-        const [assignments, exams] = await Promise.all([
-            api.get('/assignments'),
-            api.get('/exams')
-        ]);
-
-        const toICSDate = (dateInput) => {
-            const d = new Date(dateInput);
-            return d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-        };
-
-        let ics = [
-            'BEGIN:VCALENDAR',
-            'VERSION:2.0',
-            'PRODID:-//Odoventa//Akademik Takvim//TR'
-        ];
-
-        assignments.forEach(a => {
-            ics.push(
-                'BEGIN:VEVENT',
-                `UID:assign-${a.id}@odoventa`,
-                `DTSTAMP:${toICSDate(new Date())}`,
-                `DTSTART:${toICSDate(a.due_date)}`,
-                `SUMMARY:Ödev: ${a.title} (${a.course_name})`,
-                `DESCRIPTION:${(a.description || '').replace(/\n/g, ' ')}`,
-                'END:VEVENT'
-            );
+        await api.post('/events', {
+            title: document.getElementById('eventTitle').value,
+            event_date: document.getElementById('eventDate').value,
+            category: document.getElementById('eventCategory').value,
+            color: document.getElementById('eventColor').value,
+            notes: document.getElementById('eventNotes').value
         });
-
-        exams.forEach(ex => {
-            ics.push(
-                'BEGIN:VEVENT',
-                `UID:exam-${ex.id}@odoventa`,
-                `DTSTAMP:${toICSDate(new Date())}`,
-                `DTSTART:${toICSDate(ex.exam_date)}`,
-                `SUMMARY:Sınav: ${ex.exam_type} - ${ex.course_name}`,
-                `DESCRIPTION:${(ex.notes || '').replace(/\n/g, ' ')}`,
-                'END:VEVENT'
-            );
-        });
-
-        ics.push('END:VCALENDAR');
-
-        const blob = new Blob([ics.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'odoventa-akademik-takvim.ics';
-        link.click();
-        URL.revokeObjectURL(url);
+        closeModal('eventModal');
+        showToast('Etkinlik takvime eklendi.');
+        loadCalendar();
     } catch (err) {
-        alert('Takvim dışa aktarılırken hata oluştu: ' + err.message);
+        alert(err.message);
+    }
+});
+
+async function deleteCalendarEvent(id) {
+    if (!confirm('Bu etkinliği silmek istiyor musun?')) return;
+    try {
+        await api.delete(`/events/${id}`);
+        showToast('Etkinlik silindi.', 'info');
+        loadCalendar();
+    } catch (err) {
+        alert(err.message);
     }
 }
 
-async function loadCalendar() {
-    const year = calCurrentDate.getFullYear();
-    const month = calCurrentDate.getMonth();
-    const monthNames = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-    document.getElementById('calendarMonthTitle').textContent = `${monthNames[month]} ${year}`;
-
+async function exportCalendarICS() {
     try {
-        const [assignments, exams] = await Promise.all([
-            api.get('/assignments'),
-            api.get('/exams')
+        const [assignments, exams, events] = await Promise.all([api.get('/assignments'), api.get('/exams'), api.get('/events')]);
+        const toICS = (d) => new Date(d).toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+        const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Odoventa//Akademik Takvim//TR'];
+        assignments.forEach(a => ics.push('BEGIN:VEVENT', `UID:assign-${a.id}@odoventa`, `DTSTAMP:${toICS(new Date())}`, `DTSTART:${toICS(a.due_date)}`, `SUMMARY:Ödev: ${a.title} (${a.course_name})`, 'END:VEVENT'));
+        exams.forEach(ex => ics.push('BEGIN:VEVENT', `UID:exam-${ex.id}@odoventa`, `DTSTAMP:${toICS(new Date())}`, `DTSTART:${toICS(ex.exam_date)}`, `SUMMARY:Sınav: ${ex.exam_type} - ${ex.course_name}`, 'END:VEVENT'));
+        events.forEach(ev => ics.push('BEGIN:VEVENT', `UID:ev-${ev.id}@odoventa`, `DTSTAMP:${toICS(new Date())}`, `DTSTART:${toICS(ev.event_date)}`, `SUMMARY:${ev.category}: ${ev.title}`, 'END:VEVENT'));
+        ics.push('END:VCALENDAR');
+        const blob = new Blob([ics.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a'); link.href = url; link.download = 'odoventa-akademik-takvim.ics'; link.click(); URL.revokeObjectURL(url);
+    } catch (err) { alert('Takvim dışa aktarılırken hata oluştu: ' + err.message); }
+}
+
+async function loadCalendar() {
+    try {
+        const [assignments, exams, schedules, events] = await Promise.all([
+            api.get('/assignments'), api.get('/exams'), api.get('/schedules'), api.get('/events')
         ]);
-
-        const events = [];
-        assignments.forEach(a => {
-            const d = new Date(a.due_date);
-            events.push({
-                year: d.getFullYear(),
-                month: d.getMonth(),
-                day: d.getDate(),
-                label: `Ödev: ${a.title}`,
-                color: a.course_color || '#6366f1'
-            });
-        });
-
-        exams.forEach(ex => {
-            const d = new Date(ex.exam_date);
-            events.push({
-                year: d.getFullYear(),
-                month: d.getMonth(),
-                day: d.getDate(),
-                label: `Sınav: ${ex.exam_type} (${ex.course_name})`,
-                color: '#e11d48'
-            });
-        });
-
-        const dayHeaders = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
-        let html = dayHeaders.map(d => `<div class="cal-day-name">${d}</div>`).join('');
-
-        const firstDayRaw = new Date(year, month, 1).getDay();
-        const startOffset = firstDayRaw === 0 ? 6 : firstDayRaw - 1;
-        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        allEvents = events;
+        const grid = document.getElementById('calendarGrid');
+        const monthNames = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
         const today = new Date();
 
-        for (let i = 0; i < startOffset; i++) {
-            html += `<div class="cal-cell empty"></div>`;
+        const dayEventsList = [];
+        assignments.forEach(a => { const d = new Date(a.due_date); dayEventsList.push({ y: d.getFullYear(), m: d.getMonth(), d: d.getDate(), label: `Ödev: ${a.title}`, color: a.course_color || '#6366f1' }); });
+        exams.forEach(ex => { const d = new Date(ex.exam_date); dayEventsList.push({ y: d.getFullYear(), m: d.getMonth(), d: d.getDate(), label: `Sınav: ${ex.exam_type}`, color: '#e11d48' }); });
+        events.forEach(ev => { const d = new Date(ev.event_date); dayEventsList.push({ y: d.getFullYear(), m: d.getMonth(), d: d.getDate(), label: `${ev.category}: ${ev.title}`, color: ev.color || '#8b5cf6', eventId: ev.id }); });
+
+        if (calendarViewMode === 'week') {
+            grid.className = 'weekly-cal-grid';
+            const dayNames = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+            const start = new Date(calCurrentDate);
+            const offset = start.getDay() === 0 ? 6 : start.getDay() - 1;
+            start.setDate(start.getDate() - offset);
+            const end = new Date(start); end.setDate(start.getDate() + 6);
+            document.getElementById('calendarMonthTitle').textContent = `${start.getDate()} ${monthNames[start.getMonth()]} — ${end.getDate()} ${monthNames[end.getMonth()]} ${end.getFullYear()}`;
+
+            let html = '';
+            for (let i = 0; i < 7; i++) {
+                const cur = new Date(start); cur.setDate(start.getDate() + i);
+                const isToday = cur.getFullYear() === today.getFullYear() && cur.getMonth() === today.getMonth() && cur.getDate() === today.getDate();
+                const dbDay = i + 1;
+                const slots = schedules.filter(s => Number(s.day_of_week) === dbDay).sort((a, b) => a.start_time.localeCompare(b.start_time));
+                const evs = dayEventsList.filter(e => e.y === cur.getFullYear() && e.m === cur.getMonth() && e.d === cur.getDate());
+
+                html += `
+                    <div class="weekly-cal-col ${isToday ? 'today' : ''}">
+                        <div class="weekly-cal-head">${dayNames[i]} • ${cur.getDate()} ${monthNames[cur.getMonth()].slice(0,3)}</div>
+                        ${slots.map(s => `<div class="cal-event-pill" style="background:${s.course_color}33; color:${s.course_color}; border:1px solid ${s.course_color}55;" title="${escapeHtml(s.course_name)}">${s.start_time.slice(0,5)} ${escapeHtml(s.course_name)}</div>`).join('')}
+                        ${evs.map(e => `<div class="cal-event-pill" style="background:${e.color}; display:flex; justify-content:space-between; align-items:center;" title="${escapeHtml(e.label)}"><span>${escapeHtml(e.label)}</span>${e.eventId ? `<span style="cursor:pointer; margin-left:4px;" onclick="deleteCalendarEvent(${e.eventId})">&times;</span>` : ''}</div>`).join('')}
+                        ${slots.length === 0 && evs.length === 0 ? `<div style="font-size:0.74rem; color:var(--text-muted);">Kayıt yok</div>` : ''}
+                    </div>
+                `;
+            }
+            grid.innerHTML = html;
+            return;
         }
 
+        // Aylık görünüm
+        grid.className = 'calendar-grid';
+        const year = calCurrentDate.getFullYear(), month = calCurrentDate.getMonth();
+        document.getElementById('calendarMonthTitle').textContent = `${monthNames[month]} ${year}`;
+        const dayHeaders = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+        let html = dayHeaders.map(d => `<div class="cal-day-name">${d}</div>`).join('');
+        const startOffset = new Date(year, month, 1).getDay() === 0 ? 6 : new Date(year, month, 1).getDay() - 1;
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+        for (let i = 0; i < startOffset; i++) html += `<div class="cal-cell empty"></div>`;
         for (let day = 1; day <= daysInMonth; day++) {
             const isToday = today.getFullYear() === year && today.getMonth() === month && today.getDate() === day;
-            const dayEvents = events.filter(ev => ev.year === year && ev.month === month && ev.day === day);
+            const evs = dayEventsList.filter(e => e.y === year && e.m === month && e.d === day);
+            html += `<div class="cal-cell ${isToday ? 'today' : ''}"><div class="cal-date-num">${day}</div>${evs.map(ev => `<div class="cal-event-pill" style="background:${ev.color};" title="${escapeHtml(ev.label)}">${escapeHtml(ev.label)}</div>`).join('')}</div>`;
+        }
+        grid.innerHTML = html;
+    } catch (err) {
+        console.error(err);
+    }
+}
 
-            html += `
-                <div class="cal-cell ${isToday ? 'today' : ''}">
-                    <div class="cal-date-num">${day}</div>
-                    ${dayEvents.map(ev => `
-                        <div class="cal-event-pill" style="background: ${ev.color};" title="${escapeHtml(ev.label)}">
-                            ${escapeHtml(ev.label)}
-                        </div>
-                    `).join('')}
+// --- 9. HEDEFLERİM (FAZ 3) ---
+function openGoalModal() {
+    document.getElementById('goalForm').reset();
+    document.getElementById('goalModal').classList.add('open');
+}
+
+async function loadGoals() {
+    try {
+        const goals = await api.get('/goals');
+        const container = document.getElementById('goalsList');
+        if (!container) return;
+
+        if (!goals || goals.length === 0) {
+            container.innerHTML = `<div class="empty-state">Henüz hedef eklemedin. Sağ üstten günlük, haftalık veya aylık hedef ekleyerek başla!</div>`;
+            return;
+        }
+
+        const typeLabel = { daily: 'Günlük', weekly: 'Haftalık', monthly: 'Aylık' };
+        const metricUnit = { minutes: 'dk', tasks: 'ödev', custom: 'birim' };
+
+        container.innerHTML = goals.map(g => `
+            <div class="goal-card ${g.is_completed ? 'completed' : ''}">
+                <div class="goal-top-row">
+                    <div>
+                        <span class="badge" style="background:rgba(99,102,241,0.14); color:var(--primary); margin-right:6px;">${typeLabel[g.goal_type] || 'Hedef'}</span>
+                        <strong>${escapeHtml(g.title)}</strong>
+                    </div>
+                    <div style="display:flex; gap:6px; align-items:center;">
+                        <span class="badge" style="background:rgba(16,185,129,0.14); color:var(--accent-emerald);">%${g.progress_pct}</span>
+                        <button class="btn btn-outline btn-sm" onclick="toggleGoal(${g.id})">${g.is_completed ? 'Geri Al' : 'Tamamla'}</button>
+                        <button class="btn btn-danger-ghost btn-sm" onclick="deleteGoal(${g.id})">Sil</button>
+                    </div>
+                </div>
+                <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:6px;">
+                    İlerleme: <strong>${g.live_current}</strong> / ${Number(g.target_value)} ${metricUnit[g.metric_type] || ''}
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill" style="width:${g.progress_pct}%; background:${g.is_completed ? 'var(--accent-emerald)' : 'linear-gradient(90deg, var(--primary), var(--secondary))'};"></div>
+                </div>
+            </div>
+        `).join('');
+    } catch (err) {
+        console.error(err);
+    }
+}
+
+document.getElementById('goalForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+        await api.post('/goals', {
+            title: document.getElementById('goalTitle').value,
+            goal_type: document.getElementById('goalType').value,
+            metric_type: document.getElementById('goalMetric').value,
+            target_value: Number(document.getElementById('goalTarget').value)
+        });
+        closeModal('goalModal');
+        showToast('Hedef eklendi!');
+        loadGoals();
+    } catch (err) {
+        alert(err.message);
+    }
+});
+
+async function toggleGoal(id) {
+    try {
+        await api.patch(`/goals/${id}/toggle`);
+        showToast('Hedef durumu güncellendi.', 'info');
+        loadGoals();
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+async function deleteGoal(id) {
+    if (!confirm('Bu hedefi silmek istiyor musun?')) return;
+    try {
+        await api.delete(`/goals/${id}`);
+        showToast('Hedef silindi.', 'info');
+        loadGoals();
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+// --- 10. İSTATİSTİKLER & FAZ 3 AKILLI ANALİZ ---
+async function loadAnalytics() {
+    try {
+        const [dashData, grades, studyData] = await Promise.all([api.get('/dashboard'), api.get('/grades'), api.get('/study')]);
+        const total = dashData.stats.pendingAssignments + dashData.stats.completedAssignments;
+        const pct = total > 0 ? Math.round((dashData.stats.completedAssignments / total) * 100) : 0;
+        document.getElementById('analyticsCompletionBox').innerHTML = `<div style="font-size:2.4rem; font-weight:800; color:var(--accent-emerald); margin-bottom:6px;">%${pct}</div><p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:14px;">Toplam ${total} ödevden ${dashData.stats.completedAssignments} tanesini tamamladın.</p><div class="progress-track"><div class="progress-fill" style="width:${pct}%; background:linear-gradient(90deg, #10b981, #06b6d4);"></div></div>`;
+
+        const gradesChartEl = document.getElementById('analyticsGradesChart');
+        if (grades.length === 0) gradesChartEl.innerHTML = `<div class="empty-state">Grafik için henüz not girilmemiş.</div>`;
+        else {
+            const grouped = {};
+            grades.forEach(g => { if (!grouped[g.course_id]) grouped[g.course_id] = { name: g.course_name, color: g.course_color, wSum: 0, wTotal: 0 }; grouped[g.course_id].wSum += Number(g.score) * Number(g.weight); grouped[g.course_id].wTotal += Number(g.weight); });
+            gradesChartEl.innerHTML = Object.values(grouped).map(item => { const avg = item.wTotal > 0 ? (item.wSum / item.wTotal).toFixed(1) : 0; return `<div class="chart-row"><div class="chart-row-top"><span>${escapeHtml(item.name)}</span><span style="color:${item.color};">${avg} / 100</span></div><div class="progress-track"><div class="progress-fill" style="width:${Math.min(avg, 100)}%; background:${item.color};"></div></div></div>`; }).join('');
+        }
+
+        const studyChartEl = document.getElementById('analyticsStudyChart');
+        if (!studyData.sessions || studyData.sessions.length === 0) studyChartEl.innerHTML = `<div class="empty-state">Grafik için henüz çalışma kaydı yok.</div>`;
+        else {
+            const byCourse = {}; let maxMins = 0;
+            studyData.sessions.forEach(s => { const k = s.course_name || 'Genel Çalışma'; if (!byCourse[k]) byCourse[k] = { name: k, color: s.course_color || '#6366f1', minutes: 0 }; byCourse[k].minutes += Number(s.duration_minutes); if (byCourse[k].minutes > maxMins) maxMins = byCourse[k].minutes; });
+            studyChartEl.innerHTML = Object.values(byCourse).map(item => `<div class="chart-row"><div class="chart-row-top"><span>${escapeHtml(item.name)}</span><span>${item.minutes} dk</span></div><div class="progress-track"><div class="progress-fill" style="width:${maxMins > 0 ? Math.round((item.minutes / maxMins) * 100) : 0}%; background:${item.color};"></div></div></div>`).join('');
+        }
+    } catch (err) { console.error(err); }
+}
+
+async function loadInsights() {
+    try {
+        const data = await api.get('/insights');
+
+        const streakEl = document.getElementById('insightsStreakBanner');
+        if (streakEl) {
+            streakEl.innerHTML = `
+                <div class="streak-banner">
+                    <div>
+                        <div style="font-size:0.8rem; color:var(--text-muted); font-weight:700;">GÜNLÜK ÇALIŞMA SERİSİ (STREAK)</div>
+                        <div class="streak-count">${data.streak} Gün</div>
+                    </div>
+                    <div style="text-align:right;">
+                        <div style="font-size:0.82rem; color:var(--text-muted);">Toplam Odak: <strong>${(data.totalMinutes / 60).toFixed(1)} sa</strong></div>
+                        <div style="font-size:0.82rem; color:var(--text-muted);">Tamamlanan Ödev: <strong>${data.completedCount}</strong></div>
+                    </div>
                 </div>
             `;
         }
 
-        document.getElementById('calendarGrid').innerHTML = html;
-    } catch (err) {
-        console.error(err);
-    }
-}
-
-// --- 9. GÖRSEL İLERLEME & BAŞARI GRAFİKLERİ ---
-async function loadAnalytics() {
-    try {
-        const [dashData, grades, studyData] = await Promise.all([
-            api.get('/dashboard'),
-            api.get('/grades'),
-            api.get('/study')
-        ]);
-
-        const total = dashData.stats.pendingAssignments + dashData.stats.completedAssignments;
-        const pct = total > 0 ? Math.round((dashData.stats.completedAssignments / total) * 100) : 0;
-
-        document.getElementById('analyticsCompletionBox').innerHTML = `
-            <div style="font-size: 2.4rem; font-weight: 800; color: var(--accent-emerald); margin-bottom: 6px;">%${pct}</div>
-            <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 14px;">
-                Toplam ${total} ödevden ${dashData.stats.completedAssignments} tanesini tamamladın.
-            </p>
-            <div class="progress-track">
-                <div class="progress-fill" style="width: ${pct}%; background: linear-gradient(90deg, #10b981, #06b6d4);"></div>
-            </div>
-        `;
-
-        const gradesChartEl = document.getElementById('analyticsGradesChart');
-        if (grades.length === 0) {
-            gradesChartEl.innerHTML = `<div class="empty-state">Grafik için henüz not girilmemiş.</div>`;
-        } else {
-            const grouped = {};
-            grades.forEach(g => {
-                if (!grouped[g.course_id]) {
-                    grouped[g.course_id] = { name: g.course_name, color: g.course_color, wSum: 0, wTotal: 0 };
-                }
-                grouped[g.course_id].wSum += Number(g.score) * Number(g.weight);
-                grouped[g.course_id].wTotal += Number(g.weight);
-            });
-
-            gradesChartEl.innerHTML = Object.values(grouped).map(item => {
-                const avg = item.wTotal > 0 ? (item.wSum / item.wTotal).toFixed(1) : 0;
-                return `
-                    <div class="chart-row">
-                        <div class="chart-row-top">
-                            <span>${escapeHtml(item.name)}</span>
-                            <span style="color: ${item.color};">${avg} / 100</span>
-                        </div>
-                        <div class="progress-track">
-                            <div class="progress-fill" style="width: ${Math.min(avg, 100)}%; background: ${item.color};"></div>
-                        </div>
-                    </div>
-                `;
-            }).join('');
+        const recEl = document.getElementById('insightsRecommendations');
+        if (recEl) {
+            recEl.innerHTML = (data.recommendations || []).map(r => `
+                <div class="rec-item ${r.type}">
+                    <strong>${escapeHtml(r.title)}</strong>
+                    <span>${escapeHtml(r.text)}</span>
+                </div>
+            `).join('');
         }
 
-        const studyChartEl = document.getElementById('analyticsStudyChart');
-        if (!studyData.sessions || studyData.sessions.length === 0) {
-            studyChartEl.innerHTML = `<div class="empty-state">Grafik için henüz çalışma kaydı yok.</div>`;
-        } else {
-            const byCourse = {};
-            let maxMins = 0;
-
-            studyData.sessions.forEach(s => {
-                const key = s.course_name || 'Genel Çalışma';
-                if (!byCourse[key]) {
-                    byCourse[key] = { name: key, color: s.course_color || '#6366f1', minutes: 0 };
-                }
-                byCourse[key].minutes += Number(s.duration_minutes);
-                if (byCourse[key].minutes > maxMins) maxMins = byCourse[key].minutes;
-            });
-
-            studyChartEl.innerHTML = Object.values(byCourse).map(item => {
-                const barPct = maxMins > 0 ? Math.round((item.minutes / maxMins) * 100) : 0;
-                return `
-                    <div class="chart-row">
-                        <div class="chart-row-top">
-                            <span>${escapeHtml(item.name)}</span>
-                            <span>${item.minutes} dk</span>
-                        </div>
-                        <div class="progress-track">
-                            <div class="progress-fill" style="width: ${barPct}%; background: ${item.color};"></div>
+        const prioEl = document.getElementById('insightsPrioritized');
+        if (prioEl) {
+            prioEl.innerHTML = (!data.prioritizedTasks || data.prioritizedTasks.length === 0)
+                ? `<div class="empty-state">Önceliklendirilecek bekleyen ödev yok.</div>`
+                : data.prioritizedTasks.map(t => `
+                    <div class="assignment-item" style="margin-bottom:8px;">
+                        <div class="assignment-left">
+                            <div>
+                                <div class="assignment-title">${escapeHtml(t.title)}</div>
+                                <div class="badges-row">
+                                    <span class="priority-score-pill">Puan: ${t.priority_score}</span>
+                                    <span class="badge" style="background:${t.course_color}25; color:${t.course_color};">${escapeHtml(t.course_name)}</span>
+                                    <span class="due-text">${escapeHtml(t.urgency_label)}</span>
+                                </div>
+                            </div>
                         </div>
                     </div>
+                `).join('');
+        }
+
+        const badgesEl = document.getElementById('insightsBadges');
+        if (badgesEl) {
+            badgesEl.innerHTML = (data.badges || []).map(b => `
+                <div class="achievement-card ${b.unlocked ? 'unlocked' : ''}">
+                    <div class="achievement-title">${b.unlocked ? '✓ ' : ''}${escapeHtml(b.title)}</div>
+                    <div class="achievement-desc">${escapeHtml(b.desc)}</div>
+                </div>
+            `).join('');
+        }
+
+        const perfEl = document.getElementById('insightsCoursePerf');
+        if (perfEl) {
+            const top = data.performance?.topCourses || [];
+            const weak = data.performance?.needsWorkCourses || [];
+            if (top.length === 0 && weak.length === 0) {
+                perfEl.innerHTML = `<div class="empty-state">Karşılaştırma için yeterli not yok.</div>`;
+            } else {
+                perfEl.innerHTML = `
+                    <div style="margin-bottom:10px;">
+                        <div style="font-size:0.8rem; font-weight:700; color:var(--accent-emerald); margin-bottom:6px;">En Başarılı Dersler</div>
+                        ${top.map(c => `<div style="display:flex; justify-content:space-between; font-size:0.86rem; padding:4px 0;"><span>${escapeHtml(c.course_name)}</span><strong>${c.average}</strong></div>`).join('')}
+                    </div>
+                    ${weak.length > 0 ? `
+                    <div>
+                        <div style="font-size:0.8rem; font-weight:700; color:var(--danger); margin-bottom:6px;">Geliştirilmesi Gerekenler</div>
+                        ${weak.map(c => `<div style="display:flex; justify-content:space-between; font-size:0.86rem; padding:4px 0;"><span>${escapeHtml(c.course_name)}</span><strong>${c.average}</strong></div>`).join('')}
+                    </div>` : ''}
                 `;
-            }).join('');
+            }
+        }
+
+        const termEl = document.getElementById('insightsTermComp');
+        if (termEl) {
+            const terms = data.performance?.termComparison || [];
+            termEl.innerHTML = terms.length === 0
+                ? `<div class="empty-state">Dönemsel not verisi yok.</div>`
+                : terms.map(t => `
+                    <div class="chart-row">
+                        <div class="chart-row-top"><span>${escapeHtml(t.term)}</span><span>${t.average} / 100</span></div>
+                        <div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, t.average)}%; background:var(--primary);"></div></div>
+                    </div>
+                `).join('');
         }
     } catch (err) {
         console.error(err);
     }
 }
 
-// --- 10. PROFİL & HESAP AYARLARI ---
+// --- 11. PROFİL & HESAP AYARLARI ---
+function updateColorDotsUI(color) {
+    selectedAvatarColor = color || '#6366f1';
+    document.querySelectorAll('.avatar-color-dot').forEach(dot => {
+        dot.classList.toggle('active', dot.getAttribute('data-color').toLowerCase() === selectedAvatarColor.toLowerCase());
+    });
+}
+
 function loadProfileView() {
     const user = api.getUser();
     if (!user) return;
+    pendingAvatarBase64 = user.avatar_url || null;
+    selectedAvatarColor = user.avatar_color || '#6366f1';
+
     document.getElementById('profEmail').value = user.email || '';
     document.getElementById('profFullName').value = user.full_name || '';
     document.getElementById('profLevel').value = user.education_level || 'universite';
+    document.getElementById('profSchoolName').value = user.school_name || '';
+    document.getElementById('profDepartment').value = user.department || '';
+    document.getElementById('profActiveTerm').value = user.active_term || '2026-2027 Güz';
+    document.getElementById('profTargetGpa').value = (user.target_gpa !== null && user.target_gpa !== undefined) ? user.target_gpa : '';
+    document.getElementById('profPomoFocus').value = user.pomo_focus || 25;
+    document.getElementById('profPomoShort').value = user.pomo_short || 5;
+    document.getElementById('profPomoLong').value = user.pomo_long || 15;
+    document.getElementById('profPomoSound').checked = user.pomo_sound !== false;
+
+    updateColorDotsUI(selectedAvatarColor);
+    renderAvatarElement(document.getElementById('profileAvatarPreview'), user, pendingAvatarBase64, selectedAvatarColor);
 }
+
+// Avatar renk seçimi
+document.querySelectorAll('.avatar-color-dot').forEach(dot => {
+    dot.addEventListener('click', () => {
+        const color = dot.getAttribute('data-color');
+        updateColorDotsUI(color);
+        renderAvatarElement(document.getElementById('profileAvatarPreview'), api.getUser(), pendingAvatarBase64, selectedAvatarColor);
+    });
+});
+
+// Fotoğraf seçildiğinde 200x200px Base64'e küçült
+document.getElementById('avatarFileInput')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+        showToast('Lütfen geçerli bir resim dosyası seçin.', 'warning');
+        return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const size = 200;
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            const minSide = Math.min(img.width, img.height);
+            const sx = (img.width - minSide) / 2;
+            const sy = (img.height - minSide) / 2;
+            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+            pendingAvatarBase64 = canvas.toDataURL('image/jpeg', 0.82);
+            renderAvatarElement(document.getElementById('profileAvatarPreview'), api.getUser(), pendingAvatarBase64, selectedAvatarColor);
+            showToast('Fotoğraf önizlemeye yüklendi. Kaydetmeyi unutma!', 'info');
+        };
+        img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+});
+
+document.getElementById('removeAvatarBtn')?.addEventListener('click', () => {
+    pendingAvatarBase64 = null;
+    const input = document.getElementById('avatarFileInput');
+    if (input) input.value = '';
+    renderAvatarElement(document.getElementById('profileAvatarPreview'), api.getUser(), null, selectedAvatarColor);
+});
 
 document.getElementById('profileUpdateForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const msgEl = document.getElementById('profileMsg');
-    const errEl = document.getElementById('profileErr');
-    msgEl.style.display = 'none';
-    errEl.style.display = 'none';
-
+    const msgEl = document.getElementById('profileMsg'), errEl = document.getElementById('profileErr');
+    msgEl.style.display = 'none'; errEl.style.display = 'none';
+    const targetVal = document.getElementById('profTargetGpa').value.trim();
+    const payload = {
+        full_name: document.getElementById('profFullName').value,
+        education_level: document.getElementById('profLevel').value,
+        avatar_url: pendingAvatarBase64,
+        avatar_color: selectedAvatarColor,
+        school_name: document.getElementById('profSchoolName').value,
+        department: document.getElementById('profDepartment').value,
+        active_term: document.getElementById('profActiveTerm').value,
+        target_gpa: targetVal === '' ? null : Number(targetVal),
+        pomo_focus: Number(document.getElementById('profPomoFocus').value) || 25,
+        pomo_short: Number(document.getElementById('profPomoShort').value) || 5,
+        pomo_long: Number(document.getElementById('profPomoLong').value) || 15,
+        pomo_sound: document.getElementById('profPomoSound').checked
+    };
     try {
-        const res = await api.put('/auth/profile', {
-            full_name: document.getElementById('profFullName').value,
-            education_level: document.getElementById('profLevel').value
-        });
-
+        const res = await api.put('/auth/profile', payload);
         api.setSession(api.getToken(), res.user);
-        document.getElementById('sidebarUserName').textContent = res.user.full_name;
-        document.getElementById('sidebarUserLevel').textContent = res.user.education_level;
+        updateUserUI(res.user);
         updateWelcomeBanner();
         loadCourses();
         loadDashboard();
-
         msgEl.textContent = res.message;
         msgEl.style.display = 'block';
+        showToast('Profil ve ayarların kaydedildi!');
     } catch (err) {
         errEl.textContent = err.message;
         errEl.style.display = 'block';
+    }
+});
+
+// Tüm verileri JSON olarak indir
+document.getElementById('exportAllDataBtn')?.addEventListener('click', async () => {
+    try {
+        const [courses, assignments, exams, grades, schedules, study, events, goals] = await Promise.all([
+            api.get('/courses'),
+            api.get('/assignments'),
+            api.get('/exams'),
+            api.get('/grades'),
+            api.get('/schedules'),
+            api.get('/study'),
+            api.get('/events'),
+            api.get('/goals')
+        ]);
+        const exportObj = {
+            exported_at: new Date().toISOString(),
+            user: api.getUser(),
+            courses, assignments, exams, grades, schedules, study, events, goals
+        };
+        const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `odoventa-yedek-${new Date().toISOString().split('T')[0]}.json`;
+        link.click();
+        URL.revokeObjectURL(url);
+        showToast('Tüm verilerin JSON olarak indirildi!');
+    } catch (err) {
+        showToast('Veriler indirilirken hata oluştu: ' + err.message, 'danger');
     }
 });
 
 document.getElementById('passwordUpdateForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const msgEl = document.getElementById('passMsg');
-    const errEl = document.getElementById('passErr');
-    msgEl.style.display = 'none';
-    errEl.style.display = 'none';
-
-    const current_password = document.getElementById('currPass').value;
-    const new_password = document.getElementById('newPass').value;
-    const confirm_password = document.getElementById('confirmNewPass').value;
-
-    if (new_password !== confirm_password) {
-        errEl.textContent = 'Yeni şifreler birbiriyle eşleşmiyor.';
-        errEl.style.display = 'block';
-        return;
-    }
-
+    const msgEl = document.getElementById('passMsg'), errEl = document.getElementById('passErr');
+    msgEl.style.display = 'none'; errEl.style.display = 'none';
+    const current_password = document.getElementById('currPass').value, new_password = document.getElementById('newPass').value, confirm_password = document.getElementById('confirmNewPass').value;
+    if (new_password !== confirm_password) { errEl.textContent = 'Yeni şifreler birbiriyle eşleşmiyor.'; errEl.style.display = 'block'; return; }
     try {
-        const res = await api.put('/auth/password', {
-            current_password,
-            new_password
-        });
-
-        document.getElementById('passwordUpdateForm').reset();
-        msgEl.textContent = res.message;
-        msgEl.style.display = 'block';
-    } catch (err) {
-        errEl.textContent = err.message;
-        errEl.style.display = 'block';
-    }
+        const res = await api.put('/auth/password', { current_password, new_password });
+        document.getElementById('passwordUpdateForm').reset(); msgEl.textContent = res.message; msgEl.style.display = 'block';
+    } catch (err) { errEl.textContent = err.message; errEl.style.display = 'block'; }
 });
 
 document.getElementById('deleteAccountForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const errEl = document.getElementById('deleteAccErr');
-    errEl.style.display = 'none';
-
-    const password = document.getElementById('deleteAccPass').value;
-
-    const firstConfirm = confirm('Hesabını ve tüm akademik verilerini kalıcı olarak silmek istediğine emin misin? Bu işlem geri alınamaz!');
-    if (!firstConfirm) return;
-
+    const errEl = document.getElementById('deleteAccErr'); errEl.style.display = 'none';
+    if (!confirm('Hesabını ve tüm akademik verilerini kalıcı olarak silmek istediğine emin misin? Bu işlem geri alınamaz!')) return;
     try {
-        const res = await api.post('/auth/delete-account', { password });
-        alert(res.message);
-        api.clearSession();
-        window.location.href = '/index.html';
-    } catch (err) {
-        errEl.textContent = err.message;
-        errEl.style.display = 'block';
-    }
+        const res = await api.post('/auth/delete-account', { password: document.getElementById('deleteAccPass').value });
+        alert(res.message); api.clearSession(); window.location.href = '/index.html';
+    } catch (err) { errEl.textContent = err.message; errEl.style.display = 'block'; }
 });
 
 // İlk açılış
@@ -1702,5 +1999,4 @@ async function init() {
     await loadDashboard();
     await loadAssignments();
 }
-
 init();

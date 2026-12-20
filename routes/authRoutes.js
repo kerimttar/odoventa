@@ -8,6 +8,12 @@ const authMiddleware = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
+const USER_PUBLIC_FIELDS = `
+    id, full_name, email, education_level, created_at,
+    avatar_url, avatar_color, school_name, department, active_term,
+    target_gpa, pomo_focus, pomo_short, pomo_long, pomo_sound
+`;
+
 // HTML karakterlerini temizleme (Mail XSS / HTML Injection koruması)
 function escapeHtml(str) {
     return String(str || '')
@@ -20,24 +26,24 @@ function escapeHtml(str) {
 
 // --- RATE LIMITER AYARLARI ---
 const authLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 dakika
-    max: 15, // 15 dakikada en fazla 15 deneme
+    windowMs: 15 * 60 * 1000,
+    max: 15,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Çok fazla deneme yaptınız. Lütfen 15 dakika sonra tekrar deneyin.' }
 });
 
 const forgotPasswordLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 dakika
-    max: 5, // Brevo kotasını ve spam'i korumak için en fazla 5 kod talebi
+    windowMs: 15 * 60 * 1000,
+    max: 5,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Çok fazla doğrulama kodu istediniz. Lütfen 15 dakika sonra tekrar deneyin.' }
 });
 
 const resetPasswordLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 dakika
-    max: 5, // 6 haneli koda brute-force denemesini engeller
+    windowMs: 15 * 60 * 1000,
+    max: 5,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Çok fazla hatalı kod denemesi. Lütfen 15 dakika sonra tekrar deneyin.' }
@@ -68,7 +74,7 @@ router.post('/register', authLimiter, async (req, res) => {
         const newUser = await db.query(
             `INSERT INTO users (full_name, email, password_hash, education_level)
              VALUES ($1, $2, $3, $4)
-             RETURNING id, full_name, email, education_level, created_at`,
+             RETURNING ${USER_PUBLIC_FIELDS}`,
             [full_name.trim(), cleanEmail, password_hash, education_level || 'universite']
         );
 
@@ -125,7 +131,17 @@ router.post('/login', authLimiter, async (req, res) => {
                 id: user.id,
                 full_name: user.full_name,
                 email: user.email,
-                education_level: user.education_level
+                education_level: user.education_level,
+                avatar_url: user.avatar_url || null,
+                avatar_color: user.avatar_color || '#6366f1',
+                school_name: user.school_name || null,
+                department: user.department || null,
+                active_term: user.active_term || '2026-2027 Güz',
+                target_gpa: user.target_gpa,
+                pomo_focus: user.pomo_focus || 25,
+                pomo_short: user.pomo_short || 5,
+                pomo_long: user.pomo_long || 15,
+                pomo_sound: user.pomo_sound !== false
             }
         });
     } catch (error) {
@@ -138,7 +154,7 @@ router.post('/login', authLimiter, async (req, res) => {
 router.get('/me', authMiddleware, async (req, res) => {
     try {
         const result = await db.query(
-            'SELECT id, full_name, email, education_level, created_at FROM users WHERE id = $1',
+            `SELECT ${USER_PUBLIC_FIELDS} FROM users WHERE id = $1`,
             [req.user.id]
         );
         if (result.rows.length === 0) {
@@ -151,25 +167,83 @@ router.get('/me', authMiddleware, async (req, res) => {
     }
 });
 
-// 4. Profil Bilgilerini Güncelle: PUT /api/auth/profile
+// 4. Profil & Akademik & Pomodoro Bilgilerini Güncelle: PUT /api/auth/profile
 router.put('/profile', authMiddleware, async (req, res) => {
-    const { full_name, education_level } = req.body;
+    const {
+        full_name,
+        education_level,
+        avatar_url,
+        avatar_color,
+        school_name,
+        department,
+        active_term,
+        target_gpa,
+        pomo_focus,
+        pomo_short,
+        pomo_long,
+        pomo_sound
+    } = req.body;
 
     if (!full_name || full_name.trim().length < 2) {
         return res.status(400).json({ error: 'Geçerli bir ad soyad giriniz.' });
     }
 
+    // Avatar Base64 boyut ve format kontrolü
+    let safeAvatarUrl = null;
+    if (typeof avatar_url === 'string' && avatar_url.trim().length > 0) {
+        if (!avatar_url.startsWith('data:image/')) {
+            return res.status(400).json({ error: 'Geçersiz profil fotoğrafı formatı.' });
+        }
+        if (avatar_url.length > 450000) {
+            return res.status(400).json({ error: 'Profil fotoğrafı boyutu çok büyük. Daha küçük bir görsel seçin.' });
+        }
+        safeAvatarUrl = avatar_url;
+    }
+
+    const safeColor = /^#[0-9a-fA-F]{6}$/.test(avatar_color || '') ? avatar_color : '#6366f1';
+    const safeFocus = Math.min(120, Math.max(5, Number(pomo_focus) || 25));
+    const safeShort = Math.min(30, Math.max(1, Number(pomo_short) || 5));
+    const safeLong = Math.min(60, Math.max(5, Number(pomo_long) || 15));
+    const safeTargetGpa = (target_gpa === '' || target_gpa === null || target_gpa === undefined)
+        ? null
+        : Number(target_gpa);
+
     try {
         const result = await db.query(
-            `UPDATE users 
-             SET full_name = $1, education_level = $2 
-             WHERE id = $3 
-             RETURNING id, full_name, email, education_level`,
-            [full_name.trim(), education_level || 'universite', req.user.id]
+            `UPDATE users
+             SET full_name = $1,
+                 education_level = $2,
+                 avatar_url = $3,
+                 avatar_color = $4,
+                 school_name = $5,
+                 department = $6,
+                 active_term = $7,
+                 target_gpa = $8,
+                 pomo_focus = $9,
+                 pomo_short = $10,
+                 pomo_long = $11,
+                 pomo_sound = $12
+             WHERE id = $13
+             RETURNING ${USER_PUBLIC_FIELDS}`,
+            [
+                full_name.trim(),
+                education_level || 'universite',
+                safeAvatarUrl,
+                safeColor,
+                school_name ? school_name.trim() : null,
+                department ? department.trim() : null,
+                active_term ? active_term.trim() : '2026-2027 Güz',
+                Number.isNaN(safeTargetGpa) ? null : safeTargetGpa,
+                safeFocus,
+                safeShort,
+                safeLong,
+                pomo_sound !== false,
+                req.user.id
+            ]
         );
 
         res.json({
-            message: 'Profil bilgileri güncellendi.',
+            message: 'Profil ve ayarların başarıyla güncellendi!',
             user: result.rows[0]
         });
     } catch (error) {
@@ -224,13 +298,12 @@ router.post('/forgot-password', forgotPasswordLimiter, async (req, res) => {
     try {
         const userResult = await db.query('SELECT id, full_name FROM users WHERE email = $1', [cleanEmail]);
         if (userResult.rows.length === 0) {
-            // Kullanıcı enumerasyonunu önlemek için her zaman aynı mesajı döndür
             return res.json({ message: genericMessage });
         }
 
         const safeName = escapeHtml(userResult.rows[0].full_name);
         const code = crypto.randomInt(100000, 1000000).toString();
-        const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 dakika geçerli
+        const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
         await db.query(
             'UPDATE users SET reset_token = $1, reset_token_expires = $2 WHERE email = $3',
@@ -290,8 +363,8 @@ router.post('/reset-password', resetPasswordLimiter, async (req, res) => {
     try {
         const cleanEmail = email.toLowerCase().trim();
         const result = await db.query(
-            `SELECT id, reset_token, reset_token_expires 
-             FROM users 
+            `SELECT id, reset_token, reset_token_expires
+             FROM users
              WHERE email = $1`,
             [cleanEmail]
         );
@@ -312,8 +385,8 @@ router.post('/reset-password', resetPasswordLimiter, async (req, res) => {
 
         const newHash = await bcrypt.hash(new_password, 10);
         await db.query(
-            `UPDATE users 
-             SET password_hash = $1, reset_token = NULL, reset_token_expires = NULL 
+            `UPDATE users
+             SET password_hash = $1, reset_token = NULL, reset_token_expires = NULL
              WHERE id = $2`,
             [newHash, user.id]
         );
@@ -351,6 +424,9 @@ router.post('/delete-account', authMiddleware, async (req, res) => {
         await client.query('DELETE FROM grades WHERE user_id = $1', [req.user.id]);
         await client.query('DELETE FROM exams WHERE user_id = $1', [req.user.id]);
         await client.query('DELETE FROM assignments WHERE user_id = $1', [req.user.id]);
+        await client.query('DELETE FROM absences WHERE user_id = $1', [req.user.id]);
+        await client.query('DELETE FROM events WHERE user_id = $1', [req.user.id]);
+        await client.query('DELETE FROM goals WHERE user_id = $1', [req.user.id]);
         await client.query('DELETE FROM courses WHERE user_id = $1', [req.user.id]);
         await client.query('DELETE FROM users WHERE id = $1', [req.user.id]);
         await client.query('COMMIT');

@@ -42,7 +42,7 @@ router.get('/', async (req, res) => {
 
 // Yeni ders ekle
 router.post('/', async (req, res) => {
-    const { course_code, course_name, color, max_absences } = req.body;
+    const { course_code, course_name, color, max_absences, instructor, ects } = req.body;
 
     if (!course_name || !course_name.trim()) {
         return res.status(400).json({ error: 'Ders adı zorunludur.' });
@@ -56,17 +56,27 @@ router.post('/', async (req, res) => {
         }
     }
 
+    let parsedEcts = null;
+    if (ects !== undefined && ects !== null && ects !== '') {
+        parsedEcts = Number(ects);
+        if (isNaN(parsedEcts) || parsedEcts < 0 || parsedEcts > 30) {
+            return res.status(400).json({ error: 'Kredi / AKTS 0 ile 30 arasında olmalıdır.' });
+        }
+    }
+
     try {
         const result = await db.query(
-            `INSERT INTO courses (user_id, course_code, course_name, color, max_absences)
-             VALUES ($1, $2, $3, $4, $5)
+            `INSERT INTO courses (user_id, course_code, course_name, color, max_absences, instructor, ects)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
              RETURNING *`,
             [
                 req.user.id,
                 course_code ? course_code.trim().toUpperCase() : null,
                 course_name.trim(),
                 color || '#3B82F6',
-                parsedMaxAbsences
+                parsedMaxAbsences,
+                instructor && instructor.trim() ? instructor.trim() : null,
+                parsedEcts
             ]
         );
         res.status(201).json(result.rows[0]);
@@ -79,7 +89,7 @@ router.post('/', async (req, res) => {
 // Ders düzenle
 router.put('/:id', async (req, res) => {
     const { id } = req.params;
-    const { course_code, course_name, color, max_absences } = req.body;
+    const { course_code, course_name, color, max_absences, instructor, ects } = req.body;
 
     if (!course_name || !course_name.trim()) {
         return res.status(400).json({ error: 'Ders adı zorunludur.' });
@@ -93,17 +103,27 @@ router.put('/:id', async (req, res) => {
         }
     }
 
+    let parsedEcts = null;
+    if (ects !== undefined && ects !== null && ects !== '') {
+        parsedEcts = Number(ects);
+        if (isNaN(parsedEcts) || parsedEcts < 0 || parsedEcts > 30) {
+            return res.status(400).json({ error: 'Kredi / AKTS 0 ile 30 arasında olmalıdır.' });
+        }
+    }
+
     try {
         const result = await db.query(
             `UPDATE courses 
-             SET course_code = $1, course_name = $2, color = $3, max_absences = $4
-             WHERE id = $5 AND user_id = $6
+             SET course_code = $1, course_name = $2, color = $3, max_absences = $4, instructor = $5, ects = $6
+             WHERE id = $7 AND user_id = $8
              RETURNING *`,
             [
                 course_code ? course_code.trim().toUpperCase() : null,
                 course_name.trim(),
                 color || '#3B82F6',
                 parsedMaxAbsences,
+                instructor && instructor.trim() ? instructor.trim() : null,
+                parsedEcts,
                 id,
                 req.user.id
             ]
