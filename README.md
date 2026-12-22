@@ -1,7 +1,7 @@
 # Odoventa — Academic Control Panel & Productivity Suite
 # Odoventa — Akademik Kontrol Paneli ve Verimlilik Platformu
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Render-6366f1?style=for-the-badge)](https://odoventa.onrender.com/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-odoventa.me-6366f1?style=for-the-badge)](https://odoventa.me/)
 [![Node.js](https://img.shields.io/badge/Node.js-Express-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://neon.tech/)
 
@@ -92,4 +92,4 @@ node server.js
 ---
 
 ## 🚀 Live Application / Canlı Uygulama
-👉 **[https://odoventa.onrender.com/](https://odoventa.onrender.com/)**
+👉 **[https://odoventa.me/](https://odoventa.me/)**
