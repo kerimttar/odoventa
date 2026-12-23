@@ -542,3 +542,24 @@ resetForm.addEventListener('submit', async (e) => {
         setButtonLoading(btn, false, '', 'Şifremi Güncelle');
     }
 });
+
+// 5. Tek Tıkla Demo Girişi
+const btnDemoLogin = document.getElementById('btnDemoLogin');
+if (btnDemoLogin) {
+    btnDemoLogin.addEventListener('click', async () => {
+        hideAlerts();
+        setButtonLoading(btnDemoLogin, true, 'Demo açılıyor...', 'Demo Hesapla Tek Tıkla İncele');
+
+        try {
+            const data = await api.post('/auth/demo', {});
+            api.setSession(data.token, data.user, false);
+            showSuccess('Demo hesabına giriş yapıldı! Panele yönlendiriliyorsun...');
+            setTimeout(() => {
+                window.location.href = '/dashboard.html';
+            }, 400);
+        } catch (err) {
+            showError(formatErrorMessage(err));
+            setButtonLoading(btnDemoLogin, false, '', 'Demo Hesapla Tek Tıkla İncele');
+        }
+    });
+}

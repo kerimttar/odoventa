@@ -10,7 +10,7 @@
     <link rel="apple-touch-icon" href="/images/logo.png">
     <link rel="icon" type="image/png" href="/images/logo.png">
     <title>Odoventa | Kontrol Paneli</title>
-    <link rel="stylesheet" href="/css/style.css?v=21">
+    <link rel="stylesheet" href="/css/style.css?v=24">
 </head>
 <body>
     <div class="app-layout">
@@ -151,7 +151,7 @@
                     </div>
                 </div>
 
-                <div class="dashboard-grid">
+                <div class="dashboard-grid dashboard-grid-masonry">
                     <!-- Bugünkü Ödevler -->
                     <div class="panel-card">
                         <div class="panel-header">
@@ -376,9 +376,9 @@
                     </div>
                     <div class="panel-card">
                         <div class="panel-header">
-                            <h2 class="panel-title">Akıllı Önceliklendirme (Bugün Önerilenler)</h2>
+                            <h2 class="panel-title">Dönemsel Not Karşılaştırması</h2>
                         </div>
-                        <div id="insightsPrioritized"></div>
+                        <div id="insightsTermComp"></div>
                     </div>
                 </div>
 
@@ -392,19 +392,26 @@
                 <div class="dashboard-grid" style="margin-bottom: 18px;">
                     <div class="panel-card">
                         <div class="panel-header">
-                            <h2 class="panel-title">En Başarılı &amp; Geliştirilmesi Gereken Dersler</h2>
+                            <h2 class="panel-title">Akıllı Önceliklendirme (Bugün Önerilenler)</h2>
                         </div>
-                        <div id="insightsCoursePerf"></div>
+                        <div id="insightsPrioritized"></div>
                     </div>
                     <div class="panel-card">
                         <div class="panel-header">
-                            <h2 class="panel-title">Dönemsel Not Karşılaştırması</h2>
+                            <h2 class="panel-title">Ders Bazlı Not Ortalamaları</h2>
                         </div>
-                        <div id="insightsTermComp"></div>
+                        <div id="analyticsGradesChart"></div>
                     </div>
                 </div>
 
                 <div class="dashboard-grid">
+                    <div class="panel-card">
+                        <div class="panel-header">
+                            <h2 class="panel-title">En Başarılı &amp; Geliştirilmesi Gereken Dersler</h2>
+                        </div>
+                        <div id="insightsCoursePerf"></div>
+                    </div>
+
                     <div class="panel-card">
                         <div class="panel-header">
                             <h2 class="panel-title">Genel Ödev Tamamlama Oranı</h2>
@@ -412,14 +419,7 @@
                         <div id="analyticsCompletionBox"></div>
                     </div>
 
-                    <div class="panel-card">
-                        <div class="panel-header">
-                            <h2 class="panel-title">Ders Bazlı Not Ortalamaları</h2>
-                        </div>
-                        <div id="analyticsGradesChart"></div>
-                    </div>
-
-                    <div class="panel-card">
+                    <div class="panel-card" style="grid-column: 1 / -1;">
                         <div class="panel-header">
                             <h2 class="panel-title">Ders Bazlı Çalışma Süresi Dağılımı</h2>
                         </div>

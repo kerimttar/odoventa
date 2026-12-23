@@ -8,6 +8,8 @@ const authMiddleware = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
+const DEMO_EMAIL = 'demo@odoventa.me';
+
 const USER_PUBLIC_FIELDS = `
     id, full_name, email, education_level, created_at,
     avatar_url, avatar_color, school_name, department, active_term,
@@ -169,6 +171,10 @@ router.get('/me', authMiddleware, async (req, res) => {
 
 // 4. Profil & Akademik & Pomodoro Bilgilerini Güncelle: PUT /api/auth/profile
 router.put('/profile', authMiddleware, async (req, res) => {
+    if (req.user.email === DEMO_EMAIL) {
+        return res.status(403).json({ error: 'Demo hesabında profil bilgileri değiştirilemez.' });
+    }
+
     const {
         full_name,
         education_level,
@@ -254,6 +260,10 @@ router.put('/profile', authMiddleware, async (req, res) => {
 
 // 5. Şifre Güncelle: PUT /api/auth/password
 router.put('/password', authMiddleware, async (req, res) => {
+    if (req.user.email === DEMO_EMAIL) {
+        return res.status(403).json({ error: 'Demo hesabında şifre değiştirilemez.' });
+    }
+
     const { current_password, new_password } = req.body;
 
     if (!current_password || !new_password) {
@@ -400,6 +410,10 @@ router.post('/reset-password', resetPasswordLimiter, async (req, res) => {
 
 // 8. Hesabı Kalıcı Olarak Sil (Transaction + Alt Tablo Temizliği): POST /api/auth/delete-account
 router.post('/delete-account', authMiddleware, async (req, res) => {
+    if (req.user.email === DEMO_EMAIL) {
+        return res.status(403).json({ error: 'Demo hesabı silinemez.' });
+    }
+
     const { password } = req.body;
 
     if (!password) {
@@ -438,6 +452,36 @@ router.post('/delete-account', authMiddleware, async (req, res) => {
         res.status(500).json({ error: 'Hesap silinirken sunucu hatası oluştu.' });
     } finally {
         client.release();
+    }
+});
+
+// 9. Tek Tıkla Demo Girişi: POST /api/auth/demo
+router.post('/demo', authLimiter, async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT ${USER_PUBLIC_FIELDS} FROM users WHERE email = $1`,
+            [DEMO_EMAIL]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Demo hesabı henüz oluşturulmamış.' });
+        }
+
+        const user = result.rows[0];
+        const token = jwt.sign(
+            { id: user.id, email: user.email },
+            process.env.JWT_SECRET,
+            { expiresIn: '2h' }
+        );
+
+        res.json({
+            message: 'Demo hesabına giriş yapıldı.',
+            token,
+            user
+        });
+    } catch (error) {
+        console.error('Demo giriş hatası:', error);
+        res.status(500).json({ error: 'Demo girişi sırasında sunucu hatası oluştu.' });
     }
 });
 
