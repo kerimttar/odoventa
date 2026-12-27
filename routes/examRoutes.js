@@ -25,18 +25,10 @@ router.get('/', async (req, res) => {
 
 // Yeni sınav ekle
 router.post('/', async (req, res) => {
-    const { course_id, exam_type, exam_date, notes, score } = req.body;
+    const { course_id, exam_type, exam_date, notes } = req.body;
 
     if (!course_id || !exam_type || !exam_date) {
         return res.status(400).json({ error: 'Ders, sınav türü ve tarih zorunludur.' });
-    }
-
-    let parsedScore = null;
-    if (score !== undefined && score !== null && score !== '') {
-        parsedScore = Number(score);
-        if (isNaN(parsedScore) || parsedScore < 0 || parsedScore > 100) {
-            return res.status(400).json({ error: 'Sınav notu 0 ile 100 arasında olmalıdır.' });
-        }
     }
 
     try {
@@ -49,11 +41,12 @@ router.post('/', async (req, res) => {
         }
 
         const result = await db.query(
-            `INSERT INTO exams (user_id, course_id, exam_type, exam_date, notes, score)
-             VALUES ($1, $2, $3, $4, $5, $6)
+            `INSERT INTO exams (user_id, course_id, exam_type, exam_date, notes)
+             VALUES ($1, $2, $3, $4, $5)
              RETURNING *`,
-            [req.user.id, course_id, exam_type.trim(), exam_date, notes ? notes.trim() : null, parsedScore]
+            [req.user.id, course_id, exam_type.trim(), exam_date, notes ? notes.trim() : null]
         );
+
         res.status(201).json(result.rows[0]);
     } catch (error) {
         console.error('Sınav ekleme hatası:', error);
@@ -63,18 +56,10 @@ router.post('/', async (req, res) => {
 
 // Sınav güncelle
 router.put('/:id', async (req, res) => {
-    const { course_id, exam_type, exam_date, notes, score } = req.body;
+    const { course_id, exam_type, exam_date, notes } = req.body;
 
     if (!course_id || !exam_type || !exam_date) {
         return res.status(400).json({ error: 'Ders, sınav türü ve tarih zorunludur.' });
-    }
-
-    let parsedScore = null;
-    if (score !== undefined && score !== null && score !== '') {
-        parsedScore = Number(score);
-        if (isNaN(parsedScore) || parsedScore < 0 || parsedScore > 100) {
-            return res.status(400).json({ error: 'Sınav notu 0 ile 100 arasında olmalıdır.' });
-        }
     }
 
     try {
@@ -88,15 +73,14 @@ router.put('/:id', async (req, res) => {
 
         const result = await db.query(
             `UPDATE exams
-             SET course_id = $1, exam_type = $2, exam_date = $3, notes = $4, score = $5
-             WHERE id = $6 AND user_id = $7
+             SET course_id = $1, exam_type = $2, exam_date = $3, notes = $4
+             WHERE id = $5 AND user_id = $6
              RETURNING *`,
             [
                 course_id,
                 exam_type.trim(),
                 exam_date,
                 notes ? notes.trim() : null,
-                parsedScore,
                 req.params.id,
                 req.user.id
             ]

@@ -1046,7 +1046,6 @@ function openExamModal(exam = null) {
         document.getElementById('examType').value = exam.exam_type;
         document.getElementById('examDate').value = toDatetimeLocalInput(exam.exam_date);
         document.getElementById('examNotes').value = exam.notes || '';
-        if (document.getElementById('examScore')) document.getElementById('examScore').value = exam.score !== null && exam.score !== undefined ? exam.score : '';
     } else {
         document.getElementById('examModalTitle').textContent = 'Yeni Sınav Ekle';
         document.getElementById('examId').value = '';
@@ -1076,7 +1075,6 @@ async function loadExams() {
                     <div class="badges-row">
                         <span class="badge" style="background: ${ex.course_color}25; color: ${ex.course_color};">${formatDate(ex.exam_date)}</span>
                         <span class="countdown-pill">${getExamCountdownText(ex.exam_date, now)}</span>
-                        ${ex.score !== null && ex.score !== undefined ? `<span class="badge" style="background: rgba(16,185,129,0.16); color: var(--accent-emerald);">Not: ${Number(ex.score)}</span>` : ''}
                     </div>
                 </div></div>
                 <div style="display: flex; gap: 6px;">
@@ -1093,20 +1091,18 @@ async function loadExams() {
 document.getElementById('examForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = document.getElementById('examId').value;
-    const scoreVal = document.getElementById('examScore')?.value.trim() || '';
     const payload = {
         course_id: document.getElementById('examCourse').value,
         exam_type: document.getElementById('examType').value,
         exam_date: document.getElementById('examDate').value,
-        notes: document.getElementById('examNotes').value,
-        score: scoreVal === '' ? null : Number(scoreVal)
+        notes: document.getElementById('examNotes').value
     };
     try {
         if (id) await api.put(`/exams/${id}`, payload);
         else await api.post('/exams', payload);
         closeModal('examModal');
         showToast(id ? 'Sınav güncellendi.' : 'Sınav eklendi.');
-        loadExams();
+        await loadExams();
         loadDashboard();
     } catch (err) {
         alert(err.message);
@@ -1118,7 +1114,7 @@ async function deleteExam(id) {
     try {
         await api.delete(`/exams/${id}`);
         showToast('Sınav silindi.', 'info');
-        loadExams();
+        await loadExams();
         loadDashboard();
     } catch (err) {
         alert(err.message);
