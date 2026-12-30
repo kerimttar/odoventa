@@ -7,10 +7,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Odoventa">
+    <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/images/logo.png">
     <link rel="icon" type="image/png" href="/images/logo.png">
     <title>Odoventa | Kontrol Paneli</title>
-    <link rel="stylesheet" href="/css/style.css?v=24">
+    <link rel="stylesheet" href="/css/style.css?v=26">
 </head>
 <body>
     <div class="app-layout">
@@ -71,7 +72,10 @@
                             <span class="notif-badge" id="notifBadge" style="display: none;">0</span>
                         </button>
                         <div id="notifDropdown" class="topbar-dropdown notif-dropdown">
-                            <div class="dropdown-title">Bildirimler</div>
+                            <div class="dropdown-title" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                                <span>Bildirimler</span>
+                                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:0.7rem;" onclick="requestBrowserNotificationPermission()">Masaüstü İzni</button>
+                            </div>
                             <div id="notifList" class="notif-list">
                                 <div class="empty-state" style="padding: 16px;">Yeni bildirim yok.</div>
                             </div>
@@ -97,7 +101,6 @@
 
             <!-- 1. DASHBOARD GÖRÜNÜMÜ -->
             <section id="view-dashboard" class="view-section active">
-                <!-- Günün İpucu + Hızlı İşlemler -->
                 <div class="welcome-banner">
                     <div style="flex: 1; min-width: 260px;">
                         <div class="tip-top-row">
@@ -120,10 +123,8 @@
                     </div>
                 </div>
 
-                <!-- Devamsızlık Uyarı Alanı -->
                 <div id="dashAbsenceAlerts" style="display: none; margin-bottom: 18px;"></div>
 
-                <!-- Akademik Özet Kartları (6 Kart) -->
                 <div class="stats-grid stats-grid-6">
                     <div class="stat-card card-primary">
                         <div class="stat-label">Toplam Ders</div>
@@ -152,7 +153,6 @@
                 </div>
 
                 <div class="dashboard-grid dashboard-grid-masonry">
-                    <!-- Bugünkü Ödevler -->
                     <div class="panel-card">
                         <div class="panel-header">
                             <h2 class="panel-title">Bugünkü Ödevler</h2>
@@ -161,7 +161,6 @@
                         <div id="dashTodayTasksList" class="assignment-list"></div>
                     </div>
 
-                    <!-- Yaklaşan Teslim Tarihleri (7 Gün) -->
                     <div class="panel-card">
                         <div class="panel-header">
                             <h2 class="panel-title">Yaklaşan Teslimler (7 Gün)</h2>
@@ -169,7 +168,6 @@
                         <div id="dashUpcomingList" class="assignment-list"></div>
                     </div>
 
-                    <!-- Haftalık Çalışma Özeti -->
                     <div class="panel-card">
                         <div class="panel-header">
                             <h2 class="panel-title">Haftalık Çalışma Özeti</h2>
@@ -178,7 +176,6 @@
                         <div id="weeklySummaryBox"></div>
                     </div>
 
-                    <!-- Bugünün Dersleri -->
                     <div class="panel-card">
                         <div class="panel-header">
                             <h2 class="panel-title">Bugünün Dersleri</h2>
@@ -186,7 +183,6 @@
                         <div id="dashTodayScheduleList" class="assignment-list"></div>
                     </div>
 
-                    <!-- Yaklaşan Sınavlar -->
                     <div class="panel-card">
                         <div class="panel-header">
                             <h2 class="panel-title">Yaklaşan Sınavlar</h2>
@@ -194,7 +190,6 @@
                         <div id="dashExamsList" class="assignment-list"></div>
                     </div>
 
-                    <!-- Gecikmiş Ödevler -->
                     <div class="panel-card">
                         <div class="panel-header">
                             <h2 class="panel-title" style="color: var(--danger);">Gecikmiş Ödevler</h2>
@@ -217,7 +212,13 @@
             <section id="view-assignments" class="view-section">
                 <div class="page-header">
                     <h1 class="page-title">Ödevlerim</h1>
-                    <button class="btn btn-primary" onclick="openAssignmentModal()">+ Yeni Ödev Ekle</button>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                        <div class="cal-view-tabs">
+                            <button type="button" class="cal-tab-btn active" id="assignTabList" onclick="setAssignmentView('list')">Liste</button>
+                            <button type="button" class="cal-tab-btn" id="assignTabKanban" onclick="setAssignmentView('kanban')">Kanban</button>
+                        </div>
+                        <button class="btn btn-primary" onclick="openAssignmentModal()">+ Yeni Ödev Ekle</button>
+                    </div>
                 </div>
 
                 <div class="filter-bar">
@@ -235,6 +236,7 @@
                 </div>
 
                 <div id="allAssignmentsList" class="assignment-list"></div>
+                <div id="kanbanBoard" class="kanban-board" style="display: none;"></div>
             </section>
 
             <!-- 4. SINAVLARIM GÖRÜNÜMÜ -->
@@ -278,7 +280,6 @@
                     <button class="btn btn-primary" onclick="openStudyModal()">+ Manuel Kayıt Ekle</button>
                 </div>
 
-                <!-- POMODORO ZAMANLAYICISI -->
                 <div class="pomodoro-card">
                     <div>
                         <div class="pomo-modes">
@@ -350,7 +351,7 @@
                 <div class="calendar-grid" id="calendarGrid"></div>
             </section>
 
-            <!-- 9. HEDEFLERİM GÖRÜNÜMÜ (FAZ 3) -->
+            <!-- 9. HEDEFLERİM GÖRÜNÜMÜ -->
             <section id="view-goals" class="view-section">
                 <div class="page-header">
                     <h1 class="page-title">Hedeflerim</h1>
@@ -359,7 +360,7 @@
                 <div id="goalsList"></div>
             </section>
 
-            <!-- 10. GÖRSEL İLERLEME, AKILLI ÖNCELİK, STREAK & GRAFİKLER (FAZ 3) -->
+            <!-- 10. İSTATİSTİKLER -->
             <section id="view-analytics" class="view-section">
                 <div class="page-header">
                     <h1 class="page-title">İstatistikler & Başarı Analizi</h1>
@@ -420,6 +421,25 @@
                     </div>
 
                     <div class="panel-card" style="grid-column: 1 / -1;">
+                        <div class="panel-header" style="flex-wrap: wrap; gap: 10px;">
+                            <h2 class="panel-title">Çalışma Isı Haritası (Son 16 Hafta)</h2>
+                            <div class="heatmap-legend">
+                                <span>Az</span>
+                                <span class="heatmap-cell level-0"></span>
+                                <span class="heatmap-cell level-1"></span>
+                                <span class="heatmap-cell level-2"></span>
+                                <span class="heatmap-cell level-3"></span>
+                                <span class="heatmap-cell level-4"></span>
+                                <span>Çok</span>
+                            </div>
+                        </div>
+                        <div id="studyHeatmapWrapper" class="heatmap-wrapper">
+                            <div id="studyHeatmapGrid" class="heatmap-grid"></div>
+                        </div>
+                        <div id="heatmapSummary" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 10px;"></div>
+                    </div>
+
+                    <div class="panel-card" style="grid-column: 1 / -1;">
                         <div class="panel-header">
                             <h2 class="panel-title">Ders Bazlı Çalışma Süresi Dağılımı</h2>
                         </div>
@@ -435,7 +455,6 @@
                 </div>
 
                 <div class="dashboard-grid">
-                    <!-- Kişisel Bilgiler, Profil Fotoğrafı & Akademik Bilgiler -->
                     <div class="panel-card" style="grid-column: 1 / -1;">
                         <div class="panel-header">
                             <h2 class="panel-title">Profil, Akademik Bilgiler &amp; Pomodoro Tercihleri</h2>
@@ -530,7 +549,6 @@
                         </form>
                     </div>
 
-                    <!-- Şifre Değiştir -->
                     <div class="panel-card">
                         <div class="panel-header">
                             <h2 class="panel-title">Şifre Değiştir</h2>
@@ -555,7 +573,6 @@
                         </form>
                     </div>
 
-                    <!-- Veri Yedekleme & Gizlilik -->
                     <div class="panel-card">
                         <div class="panel-header">
                             <h2 class="panel-title">Veri Yedekleme (JSON)</h2>
@@ -566,7 +583,6 @@
                         <button type="button" class="btn btn-outline" id="exportAllDataBtn">Tüm Verilerimi İndir (.json)</button>
                     </div>
 
-                    <!-- Tehlikeli Bölge -->
                     <div class="panel-card" style="border: 1px solid rgba(239, 68, 68, 0.35);">
                         <div class="panel-header">
                             <h2 class="panel-title" style="color: var(--danger);">Tehlikeli Bölge — Hesabı Sil</h2>
@@ -633,6 +649,48 @@
                     <button type="submit" class="btn btn-primary">Kaydet</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- DERS DETAY MODAL (MÜFREDAT + NOTLAR/KAYNAKLAR) -->
+    <div id="courseDetailModal" class="modal-overlay">
+        <div class="modal-box modal-box-lg">
+            <div class="modal-header">
+                <h2 id="courseDetailTitle" class="panel-title">Ders Detayları</h2>
+                <button type="button" class="modal-close" onclick="closeModal('courseDetailModal')">&times;</button>
+            </div>
+            <div class="detail-tabs">
+                <button type="button" class="detail-tab-btn active" id="tabTopicsBtn" onclick="switchCourseDetailTab('topics')">Konu / Müfredat Takibi</button>
+                <button type="button" class="detail-tab-btn" id="tabResourcesBtn" onclick="switchCourseDetailTab('resources')">Hızlı Notlar &amp; Kaynaklar</button>
+            </div>
+
+            <!-- Konular Sekmesi -->
+            <div id="courseDetailTopicsPane" class="detail-tab-pane active">
+                <form id="topicForm" class="inline-add-form">
+                    <input type="number" id="topicWeekInput" class="form-control" min="1" max="52" value="1" placeholder="Hafta" style="max-width: 82px;">
+                    <input type="text" id="topicTitleInput" class="form-control" placeholder="Örn: Döngüler ve Koşullar" required>
+                    <button type="submit" class="btn btn-primary btn-sm">+ Ekle</button>
+                </form>
+                <div id="courseTopicsList" class="detail-items-list"></div>
+            </div>
+
+            <!-- Notlar & Kaynaklar Sekmesi -->
+            <div id="courseDetailResourcesPane" class="detail-tab-pane">
+                <form id="resourceForm" class="resource-add-form">
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <select id="resourceTypeInput" class="form-control" style="max-width: 120px;">
+                            <option value="note">Kısa Not</option>
+                            <option value="link">Link / PDF</option>
+                        </select>
+                        <input type="text" id="resourceTitleInput" class="form-control" placeholder="Başlık (Örn: Vize Çıkmış Sorular)" required style="flex:1; min-width:160px;">
+                    </div>
+                    <div style="display:flex; gap:8px; margin-top:8px;">
+                        <input type="text" id="resourceContentInput" class="form-control" placeholder="Not içeriği veya https://... linki" required style="flex:1;">
+                        <button type="submit" class="btn btn-primary btn-sm">+ Ekle</button>
+                    </div>
+                </form>
+                <div id="courseResourcesList" class="detail-items-list"></div>
+            </div>
         </div>
     </div>
 
@@ -711,6 +769,30 @@
                     <button type="submit" class="btn btn-primary">Kaydet</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- ÖDEV ALT GÖREVLERİ MODAL (SUBTASKS) -->
+    <div id="subtaskModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h2 id="subtaskModalTitle" class="panel-title">Alt Görevler</h2>
+                <button type="button" class="modal-close" onclick="closeModal('subtaskModal')">&times;</button>
+            </div>
+            <div class="subtask-progress-wrap">
+                <div style="display:flex; justify-content:space-between; font-size:0.82rem; margin-bottom:6px;">
+                    <span id="subtaskProgressText" style="color:var(--text-muted); font-weight:600;">0 / 0 tamamlandı</span>
+                    <strong id="subtaskProgressPct" style="color:var(--accent-emerald);">%0</strong>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill" id="subtaskProgressFill" style="width:0%; background:linear-gradient(90deg, #10b981, #06b6d4);"></div>
+                </div>
+            </div>
+            <form id="subtaskForm" class="inline-add-form" style="margin-top:14px;">
+                <input type="text" id="subtaskTitleInput" class="form-control" placeholder="Örn: Veritabanı şemasını çiz" required>
+                <button type="submit" class="btn btn-primary btn-sm">+ Ekle</button>
+            </form>
+            <div id="subtasksList" class="detail-items-list"></div>
         </div>
     </div>
 
@@ -909,7 +991,7 @@
         </div>
     </div>
 
-    <!-- HEDEF MODAL (FAZ 3) -->
+    <!-- HEDEF MODAL -->
     <div id="goalModal" class="modal-overlay">
         <div class="modal-box">
             <div class="modal-header">
@@ -953,6 +1035,6 @@
     <div id="toastContainer" class="toast-container"></div>
 
     <script src="/js/api.js?v=12"></script>
-    <script src="/js/dashboard.js?v=20"></script>
+    <script src="/js/dashboard.js?v=23"></script>
 </body>
 </html>

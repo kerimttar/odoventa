@@ -9,9 +9,13 @@ let allGrades = [];
 let allSchedules = [];
 let allEvents = [];
 let calendarViewMode = 'month';
+let assignmentViewMode = 'list';
 let calCurrentDate = new Date();
 let pendingAvatarBase64 = null;
 let selectedAvatarColor = '#6366f1';
+let activeDetailCourseId = null;
+let activeSubtaskAssignmentId = null;
+let draggedAssignmentId = null;
 
 // --- TOAST BİLDİRİM SİSTEMİ ---
 function showToast(message, type = 'success') {
@@ -492,7 +496,6 @@ function getExamCountdownText(examDateStr, now = new Date()) {
     return diffDays > 0 ? `${diffDays} gün kaldı` : 'Bugün!';
 }
 
-// Kredi/AKTS ağırlıklı 100'lük ortalama hesaplama
 function computeOverall100Average(grades) {
     if (!grades || grades.length === 0) return { avg: null, isWeighted: false };
     const byCourse = {};
@@ -547,7 +550,8 @@ function renderAssignmentCard(item, showActions = true) {
                 </div>
             </div>
             ${showActions ? `
-                <div style="display: flex; gap: 6px;">
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <button class="btn btn-outline btn-sm" onclick="openSubtaskModal(${item.id}, '${escapeHtml(item.title).replace(/'/g, "\\'")}')">Alt Görevler</button>
                     <button class="btn btn-outline btn-sm" onclick="editAssignment(${item.id})">Düzenle</button>
                     <button class="btn btn-danger-ghost btn-sm" onclick="deleteAssignment(${item.id})">Sil</button>
                 </div>
@@ -591,8 +595,8 @@ async function loadDashboard() {
         if (avgEl) avgEl.textContent = overallInfo.avg !== null ? overallInfo.avg.toFixed(1) : '—';
 
         updateNotifications(assignments, exams);
+        checkAndSendBrowserNotifications(assignments, exams);
 
-        // Devamsızlık Uyarıları
         const alertBox = document.getElementById('dashAbsenceAlerts');
         if (alertBox) {
             if (isUniversityUser()) {
@@ -791,8 +795,9 @@ async function loadCourses() {
                         </div>
                         <div class="course-meta">Toplam ${c.total_assignments} ödev • ${c.pending_assignments} bekliyor</div>
                         <div class="course-quick-links">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="openCourseDetailModal(${c.id}, '${escapeHtml(c.course_name).replace(/'/g, "\\'")}')">Detay &amp; Konular</button>
                             <button type="button" class="btn btn-outline btn-sm" onclick="goToCourseAssignments(${c.id})">Ödevleri Gör</button>
-                            <button type="button" class="btn btn-outline btn-sm" onclick="switchView('grades')">Notlara Git</button>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="switchView('grades')">Notlar</button>
                         </div>
                         ${absenceHtml}
                     </div>
@@ -805,6 +810,230 @@ async function loadCourses() {
         }).join('');
     } catch (err) {
         console.error(err);
+    }
+}
+
+// --- DERS DETAY MODALI (KONULAR + KAYNAKLAR/NOTLAR) ---
+function openCourseDetailModal(courseId, courseName) {
+    activeDetailCourseId = courseId;
+    document.getElementById('courseDetailTitle').textContent = `${courseName} — Müfredat & Kaynaklar`;
+    switchCourseDetailTab('topics');
+    document.getElementById('courseDetailModal').classList.add('open');
+    loadCourseTopics(courseId);
+    loadCourseResources(courseId);
+}
+
+function switchCourseDetailTab(tab) {
+    const isTopics = tab === 'topics';
+    document.getElementById('tabTopicsBtn')?.classList.toggle('active', isTopics);
+    document.getElementById('tabResourcesBtn')?.classList.toggle('active', !isTopics);
+    document.getElementById('courseDetailTopicsPane')?.classList.toggle('active', isTopics);
+    document.getElementById('courseDetailResourcesPane')?.classList.toggle('active', !isTopics);
+}
+
+async function loadCourseTopics(courseId) {
+    const listEl = document.getElementById('courseTopicsList');
+    if (!listEl) return;
+    try {
+        const topics = await api.get(`/course-details/${courseId}/topics`);
+        if (!topics || topics.length === 0) {
+            listEl.innerHTML = `<div class="empty-state">Henüz haftalık konu eklenmedi.</div>`;
+            return;
+        }
+        listEl.innerHTML = topics.map(t => `
+            <div class="detail-row">
+                <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:180px;">
+                    <span class="week-pill">${Number(t.week_no)}. Hafta</span>
+                    <span class="detail-row-title ${t.status === 'done' ? 'done' : ''}">${escapeHtml(t.title)}</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <select class="topic-status-select status-${t.status}" onchange="updateTopicStatus(${t.id}, this.value)">
+                        <option value="pending" ${t.status === 'pending' ? 'selected' : ''}>Bekliyor</option>
+                        <option value="studied" ${t.status === 'studied' ? 'selected' : ''}>Çalışıldı</option>
+                        <option value="reviewed" ${t.status === 'reviewed' ? 'selected' : ''}>Tekrar Edildi</option>
+                        <option value="done" ${t.status === 'done' ? 'selected' : ''}>Tamam</option>
+                    </select>
+                    <button type="button" class="btn btn-danger-ghost btn-sm" style="padding:2px 8px;" onclick="deleteCourseTopic(${t.id})">&times;</button>
+                </div>
+            </div>
+        `).join('');
+    } catch (err) {
+        listEl.innerHTML = `<div class="empty-state">Konular yüklenemedi.</div>`;
+    }
+}
+
+document.getElementById('topicForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!activeDetailCourseId) return;
+    const weekInput = document.getElementById('topicWeekInput');
+    const titleInput = document.getElementById('topicTitleInput');
+    try {
+        await api.post(`/course-details/${activeDetailCourseId}/topics`, {
+            week_no: Number(weekInput.value) || 1,
+            title: titleInput.value.trim()
+        });
+        titleInput.value = '';
+        weekInput.value = String((Number(weekInput.value) || 1) + 1);
+        showToast('Konu eklendi.');
+        loadCourseTopics(activeDetailCourseId);
+    } catch (err) {
+        alert(err.message);
+    }
+});
+
+async function updateTopicStatus(topicId, status) {
+    try {
+        await api.patch(`/course-details/topics/${topicId}/status`, { status });
+        loadCourseTopics(activeDetailCourseId);
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+async function deleteCourseTopic(topicId) {
+    try {
+        await api.delete(`/course-details/topics/${topicId}`);
+        loadCourseTopics(activeDetailCourseId);
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+async function loadCourseResources(courseId) {
+    const listEl = document.getElementById('courseResourcesList');
+    if (!listEl) return;
+    try {
+        const resources = await api.get(`/course-details/${courseId}/resources`);
+        if (!resources || resources.length === 0) {
+            listEl.innerHTML = `<div class="empty-state">Henüz hızlı not veya kaynak linki eklenmedi.</div>`;
+            return;
+        }
+        listEl.innerHTML = resources.map(r => {
+            const isLink = r.resource_type === 'link';
+            const safeUrl = /^https?:\/\//i.test(r.content) ? r.content : `https://${r.content}`;
+            return `
+                <div class="detail-row">
+                    <div style="flex:1; min-width:180px;">
+                        <div style="display:flex; align-items:center; gap:8px; margin-bottom:2px;">
+                            <span class="badge" style="background:${isLink ? 'rgba(6,182,212,0.14)' : 'rgba(99,102,241,0.14)'}; color:${isLink ? '#0891b2' : 'var(--primary)'};">
+                                ${isLink ? 'Link' : 'Not'}
+                            </span>
+                            <strong>${escapeHtml(r.title)}</strong>
+                        </div>
+                        ${isLink
+                            ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="resource-link">${escapeHtml(r.content)}</a>`
+                            : `<div style="font-size:0.84rem; color:var(--text-muted);">${escapeHtml(r.content)}</div>`
+                        }
+                    </div>
+                    <button type="button" class="btn btn-danger-ghost btn-sm" style="padding:2px 8px;" onclick="deleteCourseResource(${r.id})">&times;</button>
+                </div>
+            `;
+        }).join('');
+    } catch (err) {
+        listEl.innerHTML = `<div class="empty-state">Kaynaklar yüklenemedi.</div>`;
+    }
+}
+
+document.getElementById('resourceForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!activeDetailCourseId) return;
+    try {
+        await api.post(`/course-details/${activeDetailCourseId}/resources`, {
+            resource_type: document.getElementById('resourceTypeInput').value,
+            title: document.getElementById('resourceTitleInput').value.trim(),
+            content: document.getElementById('resourceContentInput').value.trim()
+        });
+        document.getElementById('resourceTitleInput').value = '';
+        document.getElementById('resourceContentInput').value = '';
+        showToast('Kaynak eklendi.');
+        loadCourseResources(activeDetailCourseId);
+    } catch (err) {
+        alert(err.message);
+    }
+});
+
+async function deleteCourseResource(resourceId) {
+    try {
+        await api.delete(`/course-details/resources/${resourceId}`);
+        loadCourseResources(activeDetailCourseId);
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+// --- ÖDEV ALT GÖREVLERİ (SUBTASKS) ---
+function openSubtaskModal(assignmentId, title) {
+    activeSubtaskAssignmentId = assignmentId;
+    document.getElementById('subtaskModalTitle').textContent = `Alt Görevler — ${title}`;
+    document.getElementById('subtaskTitleInput').value = '';
+    document.getElementById('subtaskModal').classList.add('open');
+    loadSubtasks(assignmentId);
+}
+
+async function loadSubtasks(assignmentId) {
+    const listEl = document.getElementById('subtasksList');
+    const textEl = document.getElementById('subtaskProgressText');
+    const pctEl = document.getElementById('subtaskProgressPct');
+    const fillEl = document.getElementById('subtaskProgressFill');
+    if (!listEl) return;
+
+    try {
+        const items = await api.get(`/subtasks/${assignmentId}`);
+        const total = items.length;
+        const done = items.filter(i => i.is_completed).length;
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+
+        if (textEl) textEl.textContent = `${done} / ${total} tamamlandı`;
+        if (pctEl) pctEl.textContent = `%${pct}`;
+        if (fillEl) fillEl.style.width = `${pct}%`;
+
+        if (total === 0) {
+            listEl.innerHTML = `<div class="empty-state">Bu ödevi küçük parçalara bölmek için yukarıdan alt görev ekle.</div>`;
+            return;
+        }
+        listEl.innerHTML = items.map(s => `
+            <div class="detail-row">
+                <label style="display:flex; align-items:center; gap:10px; flex:1; cursor:pointer;">
+                    <input type="checkbox" class="assignment-checkbox" ${s.is_completed ? 'checked' : ''} onchange="toggleSubtask(${s.id})">
+                    <span class="detail-row-title ${s.is_completed ? 'done' : ''}">${escapeHtml(s.title)}</span>
+                </label>
+                <button type="button" class="btn btn-danger-ghost btn-sm" style="padding:2px 8px;" onclick="deleteSubtask(${s.id})">&times;</button>
+            </div>
+        `).join('');
+    } catch (err) {
+        listEl.innerHTML = `<div class="empty-state">Alt görevler yüklenemedi.</div>`;
+    }
+}
+
+document.getElementById('subtaskForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!activeSubtaskAssignmentId) return;
+    const input = document.getElementById('subtaskTitleInput');
+    try {
+        await api.post(`/subtasks/${activeSubtaskAssignmentId}`, { title: input.value.trim() });
+        input.value = '';
+        showToast('Alt görev eklendi.');
+        loadSubtasks(activeSubtaskAssignmentId);
+    } catch (err) {
+        alert(err.message);
+    }
+});
+
+async function toggleSubtask(subtaskId) {
+    try {
+        await api.patch(`/subtasks/${subtaskId}/toggle`);
+        loadSubtasks(activeSubtaskAssignmentId);
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+async function deleteSubtask(subtaskId) {
+    try {
+        await api.delete(`/subtasks/${subtaskId}`);
+        loadSubtasks(activeSubtaskAssignmentId);
+    } catch (err) {
+        alert(err.message);
     }
 }
 
@@ -932,7 +1161,146 @@ async function deleteAbsence(id) {
     }
 }
 
-// --- 3. ÖDEVLER ---
+// --- 3. ÖDEVLER & KANBAN GÖRÜNÜMÜ ---
+function setAssignmentView(mode) {
+    assignmentViewMode = mode;
+    document.getElementById('assignTabList')?.classList.toggle('active', mode === 'list');
+    document.getElementById('assignTabKanban')?.classList.toggle('active', mode === 'kanban');
+
+    const listEl = document.getElementById('allAssignmentsList');
+    const kanbanEl = document.getElementById('kanbanBoard');
+    if (listEl) listEl.style.display = mode === 'list' ? 'flex' : 'none';
+    if (kanbanEl) kanbanEl.style.display = mode === 'kanban' ? 'grid' : 'none';
+
+    if (mode === 'kanban') renderKanbanBoard();
+}
+
+function renderKanbanBoard() {
+    const board = document.getElementById('kanbanBoard');
+    if (!board) return;
+
+    const columns = [
+        { key: 'pending', label: 'Bekliyor' },
+        { key: 'in_progress', label: 'Devam Ediyor' },
+        { key: 'completed', label: 'Tamamlandı' }
+    ];
+
+    board.innerHTML = columns.map(col => {
+        const items = allAssignments.filter(a => {
+            const st = a.is_completed ? 'completed' : (a.status || 'pending');
+            return st === col.key;
+        });
+
+        const cardsHtml = items.length === 0
+            ? `<div class="empty-state" style="padding:18px 8px; font-size:0.8rem;">Bu sütunda ödev yok.</div>`
+            : items.map(item => {
+                const isOverdue = !item.is_completed && new Date(item.due_date) < new Date();
+                const courseLabel = item.course_code ? `${item.course_code}` : item.course_name;
+                return `
+                    <div class="kanban-card" draggable="true"
+                         data-id="${item.id}"
+                         style="border-left-color: ${item.course_color || '#6366f1'};"
+                         ondragstart="handleKanbanDragStart(event, ${item.id})"
+                         ondragend="handleKanbanDragEnd(event)">
+                        <div class="kanban-card-title">${escapeHtml(item.title)}</div>
+                        ${item.description ? `<div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:4px;">${escapeHtml(item.description)}</div>` : ''}
+                        <div class="kanban-card-meta">
+                            <span class="badge" style="background:${item.course_color}25; color:${item.course_color};">${escapeHtml(courseLabel)}</span>
+                            ${getPriorityBadge(item.priority)}
+                            ${getDueBadgeHtml(item.due_date, item.is_completed)}
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-top:8px; padding-top:6px; border-top:1px solid var(--border); font-size:0.74rem;">
+                            <span class="due-text ${isOverdue ? 'overdue' : ''}">${formatShortDate(item.due_date)}</span>
+                            <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+                                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:0.7rem;" onclick="openSubtaskModal(${item.id}, '${escapeHtml(item.title).replace(/'/g, "\\'")}')">Alt</button>
+                                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:0.7rem;" onclick="editAssignment(${item.id})">Düzenle</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+        return `
+            <div class="kanban-column" data-status="${col.key}"
+                 ondragover="handleKanbanDragOver(event)"
+                 ondragleave="handleKanbanDragLeave(event)"
+                 ondrop="handleKanbanDrop(event, '${col.key}')">
+                <div class="kanban-col-header">
+                    <span>${col.label}</span>
+                    <span class="kanban-count">${items.length}</span>
+                </div>
+                <div class="kanban-cards">
+                    ${cardsHtml}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function handleKanbanDragStart(e, id) {
+    draggedAssignmentId = id;
+    e.dataTransfer.setData('text/plain', String(id));
+    e.dataTransfer.effectAllowed = 'move';
+    setTimeout(() => e.target.classList.add('dragging'), 0);
+}
+
+function handleKanbanDragEnd(e) {
+    e.target.classList.remove('dragging');
+    document.querySelectorAll('.kanban-column').forEach(c => c.classList.remove('drag-over'));
+}
+
+function handleKanbanDragOver(e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    e.currentTarget.classList.add('drag-over');
+}
+
+function handleKanbanDragLeave(e) {
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+        e.currentTarget.classList.remove('drag-over');
+    }
+}
+
+async function handleKanbanDrop(e, newStatus) {
+    e.preventDefault();
+    e.currentTarget.classList.remove('drag-over');
+    const id = draggedAssignmentId || Number(e.dataTransfer.getData('text/plain'));
+    draggedAssignmentId = null;
+    if (!id) return;
+
+    const item = allAssignments.find(a => a.id === id);
+    if (!item) return;
+
+    const currentStatus = item.is_completed ? 'completed' : (item.status || 'pending');
+    if (currentStatus === newStatus) return;
+
+    await updateAssignmentStatus(item, newStatus);
+}
+
+async function updateAssignmentStatus(item, newStatus) {
+    const payload = {
+        course_id: item.course_id,
+        title: item.title,
+        description: item.description || '',
+        start_date: item.start_date ? toDatetimeLocalInput(item.start_date) : null,
+        due_date: toDatetimeLocalInput(item.due_date),
+        priority: item.priority || 'medium',
+        status: newStatus,
+        is_completed: newStatus === 'completed'
+    };
+
+    try {
+        await api.put(`/assignments/${item.id}`, payload);
+        const labelMap = { pending: 'Bekliyor', in_progress: 'Devam Ediyor', completed: 'Tamamlandı' };
+        showToast(`Ödev "${labelMap[newStatus]}" olarak güncellendi.`);
+        await loadAssignments();
+        loadDashboard();
+        loadCourses();
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
 async function loadAssignments() {
     const search = document.getElementById('filterSearch').value;
     const course_id = document.getElementById('filterCourse').value;
@@ -948,6 +1316,10 @@ async function loadAssignments() {
         container.innerHTML = allAssignments.length === 0
             ? `<div class="empty-state">Kriterlere uygun ödev bulunamadı.</div>`
             : allAssignments.map(a => renderAssignmentCard(a, true)).join('');
+
+        if (assignmentViewMode === 'kanban') {
+            renderKanbanBoard();
+        }
     } catch (err) {
         console.error(err);
     }
@@ -1154,7 +1526,7 @@ function calcTargetScore(courseId, earnedWeighted, remainingWeight) {
     const needed = ((target * 100) - earnedWeighted) / remainingWeight;
     if (needed <= 0) outEl.innerHTML = `<strong style="color: var(--accent-emerald);">Hedefi şimdiden garantiledin!</strong>`;
     else if (needed > 100) outEl.innerHTML = `<strong style="color: var(--danger);">Gereken: ${needed.toFixed(1)} (100 üzeri)</strong>`;
-    else outEl.innerHTML = `Kalan %${remainingWeight} için gereken not: <strong style="color: var(--primary);">${needed.toFixed(2)}</strong>`;
+    else outEl.innerHTML = `Kalan %${remainingWeight} için gereken not: <strong style="color: var(--primary);">${needed.toFixed(2)}</strong> <span style="font-size:0.75rem; color:var(--text-muted);">(Resmi baraj hariç)</span>`;
 }
 
 async function loadGrades() {
@@ -1162,21 +1534,57 @@ async function loadGrades() {
         allGrades = await api.get('/grades');
         const bannerEl = document.getElementById('overallGpaBanner');
         const container = document.getElementById('gradesContainer');
+        const showGpa = isUniversityUser();
+
+        const disclaimerHtml = `
+            <div class="grade-disclaimer">
+                <strong>Bilgilendirme — Bu hesaplamalar neden yalnızca tahmindir?</strong>
+                <p style="margin: 6px 0 8px;">
+                    Burada gördüğün ortalama, harf notu (yalnızca üniversite kademesinde) ve hedef not sonuçları, yalnızca girdiğin puanların ve yüzdelik ağırlıkların matematiksel bir özetidir. Okulunun resmi sistemindeki bazı kurallar bu ekranda otomatik hesaplanmaz:
+                </p>
+        <ul style="margin: 0 0 8px 18px; padding: 0; line-height: 1.55;">
+            <li><strong>Çan eğrisi / bağıl değerlendirme:</strong> Sınıfın genel başarısına göre değişen harf sınırları veya puan düzeltmeleri burada yer almaz.</li>
+            <li><strong>Alt baraj ve geçme şartları:</strong> Finalden en az belirli bir puan alma zorunluluğu, proje/ödev teslim şartı veya ders geçme barajı hesaba katılmaz.</li>
+            <li><strong>Devamsızlık ve disiplin durumu:</strong> Devamsızlıktan kalma (NA/DZ) gibi durumlar not ortalaman yüksek görünse bile dersi geçmeni engelleyebilir.</li>
+            <li><strong>Ağırlık ve yuvarlama farkları:</strong> Tüm notların toplam ağırlığı %100'e ulaşmadıysa veya okulun virgülden sonra yuvarlama kuralı farklıysa sonuç sapabilir.</li>
+        </ul>
+            <div>
+                Kesin durumun için her zaman okulunun resmi öğrenci bilgi sistemini (OBS / e-Okul) ve ders izlenceni (syllabus) esas al.
+            </div>
+        </div>
+        `;
 
         const overallInfo = computeOverall100Average(allGrades);
+        const scaleKey = getActiveGpaScaleKey();
+        const gpa4Info = showGpa ? computeOverall4Gpa(allGrades, scaleKey) : { gpa: null, isWeighted: false };
+
+        const scaleSelectorHtml = showGpa ? `
+            <div class="gpa-controls-bar">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <strong style="font-size:0.86rem;">4'lük Katsayı Tablosu:</strong>
+                    <select class="form-control" style="width:auto; padding:5px 10px; font-size:0.82rem;" onchange="setGpaScale(this.value)">
+                        ${Object.entries(GPA_SCALES).map(([k, v]) => `<option value="${k}" ${k === scaleKey ? 'selected' : ''}>${v.name}</option>`).join('')}
+                    </select>
+                </div>
+                ${gpa4Info.gpa !== null ? `<span class="gpa-badge-4">Tahmini GPA: ${gpa4Info.gpa.toFixed(2)} / 4.00</span>` : ''}
+            </div>
+        ` : '';
+
         if (bannerEl) {
             if (overallInfo.avg !== null) {
                 bannerEl.innerHTML = `
                     <div class="overall-gpa-banner">
                         <div>
                             <strong>Tahmini Dönem Ortalaması (100'lük Sistem)</strong>
-                            <div class="gpa-note">${overallInfo.isWeighted ? 'Girilen kredi/AKTS ağırlıklarına göre hesaplandı.' : 'Aritmetik ortalama olarak hesaplandı (AKTS girerseniz kredi ağırlıklı olur).'} Harf notu dönüşümleri kurumlara göre değişir.</div>
+                            <div class="gpa-note">${overallInfo.isWeighted ? 'Girilen kredi/AKTS ağırlıklarına göre hesaplandı.' : 'Aritmetik ortalama olarak hesaplandı (AKTS girerseniz kredi ağırlıklı olur).'}</div>
                         </div>
                         <span class="avg-pill" style="font-size:1.05rem; padding:8px 16px;">${overallInfo.avg.toFixed(2)} / 100</span>
                     </div>
+                    ${scaleSelectorHtml}
+                    ${disclaimerHtml}
                 `;
             } else {
-                bannerEl.innerHTML = '';
+                bannerEl.innerHTML = `${scaleSelectorHtml}${disclaimerHtml}`;
             }
         }
 
@@ -1197,23 +1605,27 @@ async function loadGrades() {
             let weightedSum = 0, totalWeight = 0;
             group.items.forEach(item => { weightedSum += Number(item.score) * Number(item.weight); totalWeight += Number(item.weight); });
             const average = totalWeight > 0 ? (weightedSum / totalWeight).toFixed(2) : '0.00';
+            const letterInfo = showGpa ? scoreToLetterAndGpa(average, scaleKey) : null;
             const remainingWeight = 100 - totalWeight;
             const title = group.course_code ? `${group.course_code} - ${group.course_name}` : group.course_name;
 
             const simulatorHtml = remainingWeight > 0 ? `
                 <div class="grade-sim-box">
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <strong>Hedef Ortalama:</strong>
+                        <strong>Hedef Ortalama (Tahmini):</strong>
                         <input type="number" id="targetAvg_${group.course_id}" value="60" min="0" max="100" class="form-control" style="width:78px; padding:5px 8px;" oninput="calcTargetScore(${group.course_id}, ${weightedSum}, ${remainingWeight})">
                     </div>
-                    <div id="targetRes_${group.course_id}">Kalan %${remainingWeight} için gereken not: <strong style="color:var(--primary);">${Math.max(0, ((60 * 100) - weightedSum) / remainingWeight).toFixed(2)}</strong></div>
+                    <div id="targetRes_${group.course_id}">Kalan %${remainingWeight} için gereken not: <strong style="color:var(--primary);">${Math.max(0, ((60 * 100) - weightedSum) / remainingWeight).toFixed(2)}</strong> <span style="font-size:0.75rem; color:var(--text-muted);">(Resmi baraj hariç)</span></div>
                 </div>` : '';
 
             return `
                 <div class="grade-course-card" style="border-top: 5px solid ${group.color};">
                     <div class="grade-header">
-                        <h3 class="panel-title">${escapeHtml(title)} ${group.ects ? `<span class="course-meta-pill">${Number(group.ects)} AKTS</span>` : ''}</h3>
-                        <span class="avg-pill">Ağırlıklı Ortalama: ${average} (%${totalWeight})</span>
+                        <h3 class="panel-title">${escapeHtml(title)} ${showGpa && group.ects ? `<span class="course-meta-pill">${Number(group.ects)} AKTS</span>` : ''}</h3>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            ${showGpa && letterInfo ? `<span class="letter-pill">${letterInfo.letter} (${letterInfo.point.toFixed(1)})</span>` : ''}
+                            <span class="avg-pill">Ağırlıklı Ortalama: ${average} (%${totalWeight})</span>
+                        </div>
                     </div>
                     ${group.items.map(item => `
                         <div class="grade-row">
@@ -1479,7 +1891,7 @@ document.getElementById('studyForm').addEventListener('submit', async (e) => {
 });
 async function deleteStudy(id) { try { await api.delete(`/study/${id}`); loadStudySessions(); loadDashboard(); } catch (err) { alert(err.message); } }
 
-// --- 8. TAKVİM (AYLIK & HAFTALIK + AKADEMİK ETKİNLİKLER) ---
+// --- 8. TAKVİM ---
 function setCalendarView(mode) {
     calendarViewMode = mode;
     document.getElementById('calTabMonth')?.classList.toggle('active', mode === 'month');
@@ -1594,7 +2006,6 @@ async function loadCalendar() {
             return;
         }
 
-        // Aylık görünüm
         grid.className = 'calendar-grid';
         const year = calCurrentDate.getFullYear(), month = calCurrentDate.getMonth();
         document.getElementById('calendarMonthTitle').textContent = `${monthNames[month]} ${year}`;
@@ -1615,7 +2026,7 @@ async function loadCalendar() {
     }
 }
 
-// --- 9. HEDEFLERİM (FAZ 3) ---
+// --- 9. HEDEFLERİM ---
 function openGoalModal() {
     document.getElementById('goalForm').reset();
     document.getElementById('goalModal').classList.add('open');
@@ -1699,7 +2110,7 @@ async function deleteGoal(id) {
     }
 }
 
-// --- 10. İSTATİSTİKLER & FAZ 3 AKILLI ANALİZ ---
+// --- 10. İSTATİSTİKLER & AKILLI ANALİZ ---
 async function loadAnalytics() {
     try {
         const [dashData, grades, studyData] = await Promise.all([api.get('/dashboard'), api.get('/grades'), api.get('/study')]);
@@ -1722,7 +2133,67 @@ async function loadAnalytics() {
             studyData.sessions.forEach(s => { const k = s.course_name || 'Genel Çalışma'; if (!byCourse[k]) byCourse[k] = { name: k, color: s.course_color || '#6366f1', minutes: 0 }; byCourse[k].minutes += Number(s.duration_minutes); if (byCourse[k].minutes > maxMins) maxMins = byCourse[k].minutes; });
             studyChartEl.innerHTML = Object.values(byCourse).map(item => `<div class="chart-row"><div class="chart-row-top"><span>${escapeHtml(item.name)}</span><span>${item.minutes} dk</span></div><div class="progress-track"><div class="progress-fill" style="width:${maxMins > 0 ? Math.round((item.minutes / maxMins) * 100) : 0}%; background:${item.color};"></div></div></div>`).join('');
         }
+
+        renderStudyHeatmap(studyData.sessions || []);
     } catch (err) { console.error(err); }
+}
+
+function renderStudyHeatmap(sessions) {
+    const gridEl = document.getElementById('studyHeatmapGrid');
+    const summaryEl = document.getElementById('heatmapSummary');
+    if (!gridEl) return;
+
+    const minutesByDay = {};
+    sessions.forEach(s => {
+        const key = new Date(s.study_date).toISOString().split('T')[0];
+        minutesByDay[key] = (minutesByDay[key] || 0) + Number(s.duration_minutes || 0);
+    });
+
+    const weeks = 16;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const dayOfWeek = today.getDay() === 0 ? 6 : today.getDay() - 1;
+    const endOfThisWeek = new Date(today);
+    endOfThisWeek.setDate(today.getDate() + (6 - dayOfWeek));
+
+    const startDate = new Date(endOfThisWeek);
+    startDate.setDate(endOfThisWeek.getDate() - (weeks * 7) + 1);
+
+    let html = '';
+    let activeDays = 0;
+    let totalMins = 0;
+
+    for (let i = 0; i < weeks * 7; i++) {
+        const d = new Date(startDate);
+        d.setDate(startDate.getDate() + i);
+        const key = d.toISOString().split('T')[0];
+        const isFuture = d > today;
+        const mins = isFuture ? 0 : (minutesByDay[key] || 0);
+
+        if (mins > 0) {
+            activeDays++;
+            totalMins += mins;
+        }
+
+        let level = 0;
+        if (mins > 0 && mins < 30) level = 1;
+        else if (mins >= 30 && mins < 60) level = 2;
+        else if (mins >= 60 && mins < 120) level = 3;
+        else if (mins >= 120) level = 4;
+
+        const labelDate = d.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' });
+        const title = isFuture ? `${labelDate}` : `${labelDate} — ${mins} dk çalışma`;
+
+        html += `<div class="heatmap-cell level-${level} ${isFuture ? 'future' : ''}" title="${title}"></div>`;
+    }
+
+    gridEl.innerHTML = html;
+
+    if (summaryEl) {
+        const hours = (totalMins / 60).toFixed(1);
+        summaryEl.innerHTML = `Son ${weeks} haftada <strong style="color:var(--text-main);">${activeDays} gün</strong> aktif çalıştın (Toplam <strong style="color:var(--accent-emerald);">${hours} saat</strong>).`;
+    }
 }
 
 async function loadInsights() {
@@ -1853,7 +2324,6 @@ function loadProfileView() {
     renderAvatarElement(document.getElementById('profileAvatarPreview'), user, pendingAvatarBase64, selectedAvatarColor);
 }
 
-// Avatar renk seçimi
 document.querySelectorAll('.avatar-color-dot').forEach(dot => {
     dot.addEventListener('click', () => {
         const color = dot.getAttribute('data-color');
@@ -1862,7 +2332,6 @@ document.querySelectorAll('.avatar-color-dot').forEach(dot => {
     });
 });
 
-// Fotoğraf seçildiğinde 200x200px Base64'e küçült
 document.getElementById('avatarFileInput')?.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1934,7 +2403,6 @@ document.getElementById('profileUpdateForm').addEventListener('submit', async (e
     }
 });
 
-// Tüm verileri JSON olarak indir
 document.getElementById('exportAllDataBtn')?.addEventListener('click', async () => {
     try {
         const [courses, assignments, exams, grades, schedules, study, events, goals] = await Promise.all([
@@ -1987,7 +2455,6 @@ document.getElementById('deleteAccountForm').addEventListener('submit', async (e
     } catch (err) { errEl.textContent = err.message; errEl.style.display = 'block'; }
 });
 
-// İlk açılış
 async function init() {
     await flushPendingStudySessions();
     restorePomodoroOnLoad();
@@ -1996,3 +2463,181 @@ async function init() {
     await loadAssignments();
 }
 init();
+
+// ============================================================
+// 1. PWA SERVICE WORKER KAYDI
+// ============================================================
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch((err) => {
+            console.warn('Service Worker kaydı başarısız:', err);
+        });
+    });
+}
+
+// ============================================================
+// 2. TARAYICI BİLDİRİMLERİ (24 Saat Kalan Ödev / Ertesi Günkü Sınav)
+// ============================================================
+const NOTIF_SENT_KEY = 'odoventa_browser_notif_sent';
+
+async function requestBrowserNotificationPermission() {
+    if (!('Notification' in window)) {
+        showToast('Tarayıcınız masaüstü bildirimlerini desteklemiyor.', 'warning');
+        return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+        showToast('Tarayıcı bildirimleri açıldı!');
+        checkAndSendBrowserNotifications(allAssignments, allExams);
+    } else {
+        showToast('Bildirim izni verilmedi.', 'info');
+    }
+}
+
+function checkAndSendBrowserNotifications(assignments = [], exams = []) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+
+    const todayKey = new Date().toISOString().split('T')[0];
+    let sentMap = {};
+    try {
+        sentMap = JSON.parse(localStorage.getItem(NOTIF_SENT_KEY) || '{}');
+    } catch (e) {
+        sentMap = {};
+    }
+    if (sentMap.date !== todayKey) {
+        sentMap = { date: todayKey, ids: [] };
+    }
+
+    const now = new Date();
+    const fireNotif = (key, title, body) => {
+        if (sentMap.ids.includes(key)) return;
+        try {
+            new Notification(title, {
+                body,
+                icon: '/images/logo.png',
+                tag: key
+            });
+            sentMap.ids.push(key);
+        } catch (e) {}
+    };
+
+    // Teslimine <= 24 saat kalan ödevler
+    assignments.forEach((a) => {
+        if (a.is_completed) return;
+        const diffHours = (new Date(a.due_date) - now) / (1000 * 60 * 60);
+        if (diffHours > 0 && diffHours <= 24) {
+            fireNotif(
+                `assign-${a.id}`,
+                'Teslimi Yaklaşan Ödev!',
+                `${a.title} (${a.course_name}) için 24 saatten az kaldı.`
+            );
+        }
+    });
+
+    // Yarınki / 24 saat içindeki sınavlar
+    exams.forEach((ex) => {
+        const diffDays = getDayDiff(new Date(ex.exam_date), now);
+        if (diffDays === 1) {
+            fireNotif(
+                `exam-${ex.id}`,
+                'Yarın Sınavın Var!',
+                `${ex.exam_type} — ${ex.course_name}`
+            );
+        }
+    });
+
+    localStorage.setItem(NOTIF_SENT_KEY, JSON.stringify(sentMap));
+}
+
+// ============================================================
+// 3. HARF NOTU & 4'LÜK SİSTEM (GPA) DÖNÜŞTÜRÜCÜ
+// ============================================================
+const GPA_SCALE_KEY = 'odoventa_gpa_scale';
+
+const GPA_SCALES = {
+    standard: {
+        name: 'Standart (AA=4.0, BA=3.5, BB=3.0...)',
+        table: [
+            { min: 90, letter: 'AA', point: 4.0 },
+            { min: 85, letter: 'BA', point: 3.5 },
+            { min: 80, letter: 'BB', point: 3.0 },
+            { min: 75, letter: 'CB', point: 2.5 },
+            { min: 70, letter: 'CC', point: 2.0 },
+            { min: 65, letter: 'DC', point: 1.5 },
+            { min: 60, letter: 'DD', point: 1.0 },
+            { min: 50, letter: 'FD', point: 0.5 },
+            { min: 0,  letter: 'FF', point: 0.0 }
+        ]
+    },
+    strict: {
+        name: 'Katalog 2 (AA=90-100, BA=80-89, BB=70-79...)',
+        table: [
+            { min: 90, letter: 'AA', point: 4.0 },
+            { min: 80, letter: 'BA', point: 3.5 },
+            { min: 70, letter: 'BB', point: 3.0 },
+            { min: 65, letter: 'CB', point: 2.5 },
+            { min: 60, letter: 'CC', point: 2.0 },
+            { min: 55, letter: 'DC', point: 1.5 },
+            { min: 50, letter: 'DD', point: 1.0 },
+            { min: 40, letter: 'FD', point: 0.5 },
+            { min: 0,  letter: 'FF', point: 0.0 }
+        ]
+    },
+    simple_abc: {
+        name: 'Klasik A/B/C (A=4.0, B=3.0, C=2.0...)',
+        table: [
+            { min: 90, letter: 'A', point: 4.0 },
+            { min: 80, letter: 'B', point: 3.0 },
+            { min: 70, letter: 'C', point: 2.0 },
+            { min: 60, letter: 'D', point: 1.0 },
+            { min: 0,  letter: 'F', point: 0.0 }
+        ]
+    }
+};
+
+function getActiveGpaScaleKey() {
+    return localStorage.getItem(GPA_SCALE_KEY) || 'standard';
+}
+
+function setGpaScale(scaleKey) {
+    if (!GPA_SCALES[scaleKey]) return;
+    localStorage.setItem(GPA_SCALE_KEY, scaleKey);
+    loadGrades();
+}
+
+function scoreToLetterAndGpa(score, scaleKey = getActiveGpaScaleKey()) {
+    const scale = GPA_SCALES[scaleKey] || GPA_SCALES.standard;
+    const num = Number(score);
+    const match = scale.table.find((row) => num >= row.min) || scale.table[scale.table.length - 1];
+    return match;
+}
+
+function computeOverall4Gpa(grades, scaleKey = getActiveGpaScaleKey()) {
+    if (!grades || grades.length === 0) return { gpa: null, isWeighted: false };
+    const byCourse = {};
+    grades.forEach((g) => {
+        if (!byCourse[g.course_id]) {
+            byCourse[g.course_id] = { wSum: 0, wTotal: 0, ects: g.ects ? Number(g.ects) : 0 };
+        }
+        byCourse[g.course_id].wSum += Number(g.score) * Number(g.weight);
+        byCourse[g.course_id].wTotal += Number(g.weight);
+    });
+
+    const coursesArr = Object.values(byCourse)
+        .filter((c) => c.wTotal > 0)
+        .map((c) => {
+            const avg100 = c.wSum / c.wTotal;
+            const conv = scoreToLetterAndGpa(avg100, scaleKey);
+            return { point: conv.point, ects: c.ects };
+        });
+
+    if (coursesArr.length === 0) return { gpa: null, isWeighted: false };
+
+    const totalEcts = coursesArr.reduce((acc, c) => acc + (c.ects > 0 ? c.ects : 0), 0);
+    if (totalEcts > 0) {
+        const weighted = coursesArr.reduce((acc, c) => acc + (c.ects > 0 ? c.point * c.ects : 0), 0) / totalEcts;
+        return { gpa: weighted, isWeighted: true };
+    }
+    const plain = coursesArr.reduce((acc, c) => acc + c.point, 0) / coursesArr.length;
+    return { gpa: plain, isWeighted: false };
+}

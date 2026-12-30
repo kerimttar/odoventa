@@ -256,3 +256,43 @@ BEGIN
         (demo_id, 'Aylık 1200 dk çalışma', 'monthly', 'minutes', 1200, 200, FALSE);
     END IF;
 END $$;
+
+
+
+-- 1. Ders Konu / Müfredat Takibi (Checklist)
+CREATE TABLE IF NOT EXISTS course_topics (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    week_no INTEGER DEFAULT 1,
+    title VARCHAR(200) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending', -- pending | studied | reviewed | done
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_course_topics_course ON course_topics(course_id, week_no);
+
+-- 2. Ödev Alt Görevleri (Subtasks)
+CREATE TABLE IF NOT EXISTS assignment_subtasks (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    assignment_id INTEGER NOT NULL REFERENCES assignments(id) ON DELETE CASCADE,
+    title VARCHAR(200) NOT NULL,
+    is_completed BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_subtasks_assignment ON assignment_subtasks(assignment_id);
+
+-- 3. Hızlı Ders Notları & Kaynak Linkleri
+CREATE TABLE IF NOT EXISTS course_resources (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    resource_type VARCHAR(20) NOT NULL DEFAULT 'note', -- note | link
+    title VARCHAR(180) NOT NULL,
+    content TEXT NOT NULL, -- note ise kısa not, link ise URL
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_course_resources_course ON course_resources(course_id);
+
+
+

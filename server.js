@@ -47,6 +47,8 @@ app.use('/api/absences', absenceRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/goals', goalRoutes);
 app.use('/api/insights', insightsRoutes);
+app.use('/api/course-details', require('./routes/courseDetailRoutes'));
+app.use('/api/subtasks', require('./routes/subtaskRoutes'));
 
 
 // Test endpoint'i
