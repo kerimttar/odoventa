@@ -11,7 +11,7 @@
     <link rel="apple-touch-icon" href="/images/logo.png">
     <link rel="icon" type="image/png" href="/images/logo.png">
     <title>Odoventa | Kontrol Paneli</title>
-    <link rel="stylesheet" href="/css/style.css?v=26">
+    <link rel="stylesheet" href="/css/style.css?v=27">
 </head>
 <body>
     <div class="app-layout">
@@ -869,6 +869,33 @@
         </div>
     </div>
 
+    <!-- ÜNİVERSİTE NOTLANDIRMA SİSTEMİ SEÇİM & DÜZENLEME MODALI -->
+    <div id="gradingScaleModal" class="modal-overlay">
+        <div class="modal-box modal-box-lg">
+            <div class="modal-header">
+                <h2 class="panel-title">Notlandırma Sistemini Seç</h2>
+                <button type="button" class="modal-close" onclick="closeModal('gradingScaleModal')">&times;</button>
+            </div>
+            <p style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 12px;">
+                Okuluna göre hazır bir şablon seçebilir ya da her harf notunun kaç puandan başladığını aşağıdan tek tek düzenleyebilirsin.
+            </p>
+            <div class="scale-presets-row">
+                <button type="button" class="btn btn-outline btn-sm" onclick="applyGradingPreset('standard')">Standart (90/85/80...)</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="applyGradingPreset('classic_abc')">Klasik A/B/C</button>
+            </div>
+            <div class="scale-editor-header">
+                <span>Harf</span>
+                <span>En Az Puan</span>
+                <span>4'lük Katsayı</span>
+            </div>
+            <div id="scaleEditorRows" class="scale-editor-rows"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal('gradingScaleModal')">İptal</button>
+                <button type="button" class="btn btn-primary" onclick="saveCustomGradingScale()">Kaydet ve Uygula</button>
+            </div>
+        </div>
+    </div>
+
     <!-- DERS PROGRAMI MODAL -->
     <div id="scheduleModal" class="modal-overlay">
         <div class="modal-box">
@@ -1035,6 +1062,6 @@
     <div id="toastContainer" class="toast-container"></div>
 
     <script src="/js/api.js?v=12"></script>
-    <script src="/js/dashboard.js?v=23"></script>
+    <script src="/js/dashboard.js?v=24"></script>
 </body>
 </html>

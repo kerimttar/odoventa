@@ -172,7 +172,7 @@ const tips = [
     { cat: 'SAĞLIK', text: 'Sınavdan önceki gece uykundan ödün vermek yerine yeterince dinlenmeye öncelik ver.' },
     { cat: 'STRATEJİ', text: 'Zorlandığın derslere daha fazla zaman ayır. Her derse eşit süre ayırmak her zaman doğru strateji değildir.' },
     { cat: 'SAĞLIK', text: 'Ders çalışırken su içmeyi ihmal etme ve uzun süre aynı pozisyonda kalmamaya dikkat et.' },
-    { cat: 'ALIŞKANLIK', text: 'Çalışma hedefini tamamladığında kendine küçük bir ödül ver. Bu alışkanlığını sürdürmene yardımcı olabilir.' },
+    { cat: 'ALIŞKANLIK', text: 'Çalışma hedefini tamamladığında kendine küçük bir ödül ver. Bu alışkanlığını sürdürmene yardımcı olur.' },
     { cat: 'SINAV', text: 'Çıkmış soruları çözerek sınavlarda karşılaşabileceğin soru tarzlarını tanımaya çalış.' },
     { cat: 'TEKRAR', text: 'Bir konuyu tekrar ederken önce hatırlamaya çalış, ardından notlarından kontrol et.' },
     { cat: 'VERİMLİLİK', text: 'Günün en verimli olduğun saatlerini keşfet ve zor derslerini mümkünse o saatlere yerleştir.' },
@@ -1540,33 +1540,37 @@ async function loadGrades() {
             <div class="grade-disclaimer">
                 <strong>Bilgilendirme — Bu hesaplamalar neden yalnızca tahmindir?</strong>
                 <p style="margin: 6px 0 8px;">
-                    Burada gördüğün ortalama, harf notu (yalnızca üniversite kademesinde) ve hedef not sonuçları, yalnızca girdiğin puanların ve yüzdelik ağırlıkların matematiksel bir özetidir. Okulunun resmi sistemindeki bazı kurallar bu ekranda otomatik hesaplanmaz:
+                    Burada gördüğün ortalama${showGpa ? ', harf notu ve hedef not' : ' ve hedef not'} sonuçları, yalnızca girdiğin puanların ve yüzdelik ağırlıkların matematiksel bir özetidir. Okulunun resmi sistemindeki bazı kurallar bu ekranda otomatik hesaplanmaz:
                 </p>
-        <ul style="margin: 0 0 8px 18px; padding: 0; line-height: 1.55;">
-            <li><strong>Çan eğrisi / bağıl değerlendirme:</strong> Sınıfın genel başarısına göre değişen harf sınırları veya puan düzeltmeleri burada yer almaz.</li>
-            <li><strong>Alt baraj ve geçme şartları:</strong> Finalden en az belirli bir puan alma zorunluluğu, proje/ödev teslim şartı veya ders geçme barajı hesaba katılmaz.</li>
-            <li><strong>Devamsızlık ve disiplin durumu:</strong> Devamsızlıktan kalma (NA/DZ) gibi durumlar not ortalaman yüksek görünse bile dersi geçmeni engelleyebilir.</li>
-            <li><strong>Ağırlık ve yuvarlama farkları:</strong> Tüm notların toplam ağırlığı %100'e ulaşmadıysa veya okulun virgülden sonra yuvarlama kuralı farklıysa sonuç sapabilir.</li>
-        </ul>
-            <div>
-                Kesin durumun için her zaman okulunun resmi öğrenci bilgi sistemini (OBS / e-Okul) ve ders izlenceni (syllabus) esas al.
+                <ul style="margin: 0 0 8px 18px; padding: 0; line-height: 1.55;">
+                    <li><strong>Çan eğrisi / bağıl değerlendirme:</strong> Sınıfın genel başarısına göre değişen harf sınırları veya puan düzeltmeleri burada yer almaz.</li>
+                    <li><strong>Alt baraj ve geçme şartları:</strong> Finalden en az belirli bir puan alma zorunluluğu, proje/ödev teslim şartı veya ders geçme barajı hesaba katılmaz.</li>
+                    <li><strong>Devamsızlık ve disiplin durumu:</strong> Devamsızlıktan kalma (NA/DZ) gibi durumlar not ortalaman yüksek görünse bile dersi geçmeni engelleyebilir.</li>
+                    <li><strong>Ağırlık ve yuvarlama farkları:</strong> Tüm notların toplam ağırlığı %100'e ulaşmadıysa veya okulun virgülden sonra yuvarlama kuralı farklıysa sonuç sapabilir.</li>
+                </ul>
+                <div>
+                    Kesin durumun için her zaman okulunun resmi öğrenci bilgi sistemini (OBS / e-Okul) ve ders izlenceni (syllabus) esas al.
+                </div>
             </div>
-        </div>
         `;
 
         const overallInfo = computeOverall100Average(allGrades);
-        const scaleKey = getActiveGpaScaleKey();
-        const gpa4Info = showGpa ? computeOverall4Gpa(allGrades, scaleKey) : { gpa: null, isWeighted: false };
+        const activeTable = getActiveGpaTable();
+        const gpa4Info = showGpa ? computeOverall4Gpa(allGrades) : { gpa: null, isWeighted: false };
+        const summaryPreview = activeTable
+            .slice(0, 3)
+            .map(r => `${r.letter}: ${r.min}+`)
+            .join(' • ');
 
         const scaleSelectorHtml = showGpa ? `
-            <div class="gpa-controls-bar">
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <strong style="font-size:0.86rem;">4'lük Katsayı Tablosu:</strong>
-                    <select class="form-control" style="width:auto; padding:5px 10px; font-size:0.82rem;" onchange="setGpaScale(this.value)">
-                        ${Object.entries(GPA_SCALES).map(([k, v]) => `<option value="${k}" ${k === scaleKey ? 'selected' : ''}>${v.name}</option>`).join('')}
-                    </select>
+            <div class="gpa-controls-bar no-print">
+                <div class="gpa-controls-left">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="openGradingScaleModal()">
+                        Notlandırma Sistemini Seç
+                    </button>
+                    <span class="gpa-scale-summary">${escapeHtml(summaryPreview)}</span>
                 </div>
-                ${gpa4Info.gpa !== null ? `<span class="gpa-badge-4">Tahmini GPA: ${gpa4Info.gpa.toFixed(2)} / 4.00</span>` : ''}
+                ${gpa4Info.gpa !== null ? `<span class="gpa-badge-4">GPA: ${gpa4Info.gpa.toFixed(2)} / 4.00</span>` : ''}
             </div>
         ` : '';
 
@@ -1605,7 +1609,7 @@ async function loadGrades() {
             let weightedSum = 0, totalWeight = 0;
             group.items.forEach(item => { weightedSum += Number(item.score) * Number(item.weight); totalWeight += Number(item.weight); });
             const average = totalWeight > 0 ? (weightedSum / totalWeight).toFixed(2) : '0.00';
-            const letterInfo = showGpa ? scoreToLetterAndGpa(average, scaleKey) : null;
+            const letterInfo = showGpa ? scoreToLetterAndGpa(average) : null;
             const remainingWeight = 100 - totalWeight;
             const title = group.course_code ? `${group.course_code} - ${group.course_name}` : group.course_name;
 
@@ -2521,7 +2525,6 @@ function checkAndSendBrowserNotifications(assignments = [], exams = []) {
         } catch (e) {}
     };
 
-    // Teslimine <= 24 saat kalan ödevler
     assignments.forEach((a) => {
         if (a.is_completed) return;
         const diffHours = (new Date(a.due_date) - now) / (1000 * 60 * 60);
@@ -2534,7 +2537,6 @@ function checkAndSendBrowserNotifications(assignments = [], exams = []) {
         }
     });
 
-    // Yarınki / 24 saat içindeki sınavlar
     exams.forEach((ex) => {
         const diffDays = getDayDiff(new Date(ex.exam_date), now);
         if (diffDays === 1) {
@@ -2550,69 +2552,104 @@ function checkAndSendBrowserNotifications(assignments = [], exams = []) {
 }
 
 // ============================================================
-// 3. HARF NOTU & 4'LÜK SİSTEM (GPA) DÖNÜŞTÜRÜCÜ
+// 3. HARF NOTU & 4'LÜK SİSTEM (GPA) DÖNÜŞTÜRÜCÜ (ÖZELLEŞTİRİLEBİLİR)
 // ============================================================
-const GPA_SCALE_KEY = 'odoventa_gpa_scale';
+const CUSTOM_GPA_TABLE_KEY = 'odoventa_custom_gpa_table';
 
-const GPA_SCALES = {
-    standard: {
-        name: 'Standart (AA=4.0, BA=3.5, BB=3.0...)',
-        table: [
-            { min: 90, letter: 'AA', point: 4.0 },
-            { min: 85, letter: 'BA', point: 3.5 },
-            { min: 80, letter: 'BB', point: 3.0 },
-            { min: 75, letter: 'CB', point: 2.5 },
-            { min: 70, letter: 'CC', point: 2.0 },
-            { min: 65, letter: 'DC', point: 1.5 },
-            { min: 60, letter: 'DD', point: 1.0 },
-            { min: 50, letter: 'FD', point: 0.5 },
-            { min: 0,  letter: 'FF', point: 0.0 }
-        ]
-    },
-    strict: {
-        name: 'Katalog 2 (AA=90-100, BA=80-89, BB=70-79...)',
-        table: [
-            { min: 90, letter: 'AA', point: 4.0 },
-            { min: 80, letter: 'BA', point: 3.5 },
-            { min: 70, letter: 'BB', point: 3.0 },
-            { min: 65, letter: 'CB', point: 2.5 },
-            { min: 60, letter: 'CC', point: 2.0 },
-            { min: 55, letter: 'DC', point: 1.5 },
-            { min: 50, letter: 'DD', point: 1.0 },
-            { min: 40, letter: 'FD', point: 0.5 },
-            { min: 0,  letter: 'FF', point: 0.0 }
-        ]
-    },
-    simple_abc: {
-        name: 'Klasik A/B/C (A=4.0, B=3.0, C=2.0...)',
-        table: [
-            { min: 90, letter: 'A', point: 4.0 },
-            { min: 80, letter: 'B', point: 3.0 },
-            { min: 70, letter: 'C', point: 2.0 },
-            { min: 60, letter: 'D', point: 1.0 },
-            { min: 0,  letter: 'F', point: 0.0 }
-        ]
-    }
+const GPA_PRESETS = {
+    standard: [
+        { letter: 'AA', min: 90, point: 4.0 },
+        { letter: 'BA', min: 85, point: 3.5 },
+        { letter: 'BB', min: 80, point: 3.0 },
+        { letter: 'CB', min: 75, point: 2.5 },
+        { letter: 'CC', min: 70, point: 2.0 },
+        { letter: 'DC', min: 65, point: 1.5 },
+        { letter: 'DD', min: 60, point: 1.0 },
+        { letter: 'FD', min: 50, point: 0.5 },
+        { letter: 'FF', min: 0,  point: 0.0 }
+    ],
+    classic_abc: [
+        { letter: 'A', min: 90, point: 4.0 },
+        { letter: 'B', min: 80, point: 3.0 },
+        { letter: 'C', min: 70, point: 2.0 },
+        { letter: 'D', min: 60, point: 1.0 },
+        { letter: 'F', min: 0,  point: 0.0 }
+    ]
 };
 
-function getActiveGpaScaleKey() {
-    return localStorage.getItem(GPA_SCALE_KEY) || 'standard';
+let tempScaleDraft = [];
+
+function getActiveGpaTable() {
+    try {
+        const raw = localStorage.getItem(CUSTOM_GPA_TABLE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                return parsed.sort((a, b) => Number(b.min) - Number(a.min));
+            }
+        }
+    } catch (e) {}
+    return GPA_PRESETS.standard.map(item => ({ ...item }));
 }
 
-function setGpaScale(scaleKey) {
-    if (!GPA_SCALES[scaleKey]) return;
-    localStorage.setItem(GPA_SCALE_KEY, scaleKey);
+function renderScaleEditorRows() {
+    const container = document.getElementById('scaleEditorRows');
+    if (!container) return;
+    container.innerHTML = tempScaleDraft.map((row, idx) => `
+        <div class="scale-editor-row">
+            <span class="letter-pill">${escapeHtml(row.letter)}</span>
+            <input type="number" class="form-control" min="0" max="100" step="1"
+                   value="${row.min}" data-idx="${idx}" data-field="min"
+                   oninput="updateScaleDraftField(${idx}, 'min', this.value)">
+            <input type="number" class="form-control" min="0" max="4" step="0.1"
+                   value="${row.point}" data-idx="${idx}" data-field="point"
+                   oninput="updateScaleDraftField(${idx}, 'point', this.value)">
+        </div>
+    `).join('');
+}
+
+function openGradingScaleModal() {
+    tempScaleDraft = getActiveGpaTable().map(item => ({ ...item }));
+    renderScaleEditorRows();
+    document.getElementById('gradingScaleModal')?.classList.add('open');
+}
+
+function applyGradingPreset(presetKey) {
+    const preset = GPA_PRESETS[presetKey];
+    if (!preset) return;
+    tempScaleDraft = preset.map(item => ({ ...item }));
+    renderScaleEditorRows();
+    showToast('Şablon yüklendi. Kaydetmeyi unutma!', 'info');
+}
+
+function updateScaleDraftField(idx, field, val) {
+    if (!tempScaleDraft[idx]) return;
+    const num = Number(val);
+    tempScaleDraft[idx][field] = isNaN(num) ? 0 : num;
+}
+
+function saveCustomGradingScale() {
+    const cleaned = tempScaleDraft
+        .map(r => ({
+            letter: String(r.letter),
+            min: Math.max(0, Math.min(100, Number(r.min) || 0)),
+            point: Math.max(0, Math.min(4, Number(r.point) || 0))
+        }))
+        .sort((a, b) => b.min - a.min);
+
+    localStorage.setItem(CUSTOM_GPA_TABLE_KEY, JSON.stringify(cleaned));
+    closeModal('gradingScaleModal');
+    showToast('Notlandırma sistemi güncellendi!');
     loadGrades();
 }
 
-function scoreToLetterAndGpa(score, scaleKey = getActiveGpaScaleKey()) {
-    const scale = GPA_SCALES[scaleKey] || GPA_SCALES.standard;
+function scoreToLetterAndGpa(score) {
+    const table = getActiveGpaTable();
     const num = Number(score);
-    const match = scale.table.find((row) => num >= row.min) || scale.table[scale.table.length - 1];
-    return match;
+    return table.find(row => num >= Number(row.min)) || table[table.length - 1];
 }
 
-function computeOverall4Gpa(grades, scaleKey = getActiveGpaScaleKey()) {
+function computeOverall4Gpa(grades) {
     if (!grades || grades.length === 0) return { gpa: null, isWeighted: false };
     const byCourse = {};
     grades.forEach((g) => {
@@ -2627,7 +2664,7 @@ function computeOverall4Gpa(grades, scaleKey = getActiveGpaScaleKey()) {
         .filter((c) => c.wTotal > 0)
         .map((c) => {
             const avg100 = c.wSum / c.wTotal;
-            const conv = scoreToLetterAndGpa(avg100, scaleKey);
+            const conv = scoreToLetterAndGpa(avg100);
             return { point: conv.point, ects: c.ects };
         });
 

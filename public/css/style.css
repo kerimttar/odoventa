@@ -2942,3 +2942,201 @@ body.dark-mode .grade-disclaimer {
     background: rgba(99, 102, 241, 0.14);
     color: var(--primary);
 }
+
+.gpa-controls-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--panel-bg, rgba(148, 163, 184, 0.08));
+    border: 1px solid var(--border);
+    margin-bottom: 12px;
+}
+
+.gpa-scale-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    max-width: 100%;
+}
+
+.gpa-scale-pills::-webkit-scrollbar {
+    display: none;
+}
+
+.gpa-pill-btn {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    flex-shrink: 0;
+}
+
+.gpa-pill-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+}
+
+.gpa-badge-4 {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-weight: 700;
+    font-size: 0.84rem;
+}
+
+@media (max-width: 600px) {
+    .gpa-controls-bar {
+        padding: 8px 10px;
+        gap: 8px;
+    }
+
+    .gpa-badge-4 {
+        width: 100%;
+        text-align: right;
+        font-size: 0.82rem;
+    }
+}
+
+/* Harf Notu & GPA Dönüştürücü — Yeni Mobil Uyumlu Sistem Seçici */
+.gpa-controls-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    margin-bottom: 12px;
+}
+
+.gpa-controls-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.gpa-scale-summary {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.gpa-badge-4 {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.14);
+    color: var(--accent-emerald);
+    font-weight: 700;
+    font-size: 0.88rem;
+    white-space: nowrap;
+}
+
+.letter-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    background: rgba(99, 102, 241, 0.14);
+    color: var(--primary);
+}
+
+.scale-presets-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+
+.scale-editor-header {
+    display: grid;
+    grid-template-columns: 70px 1fr 1fr;
+    gap: 10px;
+    padding: 0 8px 6px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.scale-editor-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 300px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.scale-editor-row {
+    display: grid;
+    grid-template-columns: 70px 1fr 1fr;
+    gap: 10px;
+    align-items: center;
+    background: var(--bg-main);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px;
+}
+
+.scale-editor-row .letter-pill {
+    justify-content: center;
+    width: 100%;
+    padding: 7px 6px;
+}
+
+.scale-editor-row .form-control {
+    padding: 7px 10px;
+    font-size: 0.88rem;
+}
+
+@media (max-width: 600px) {
+    .gpa-controls-bar {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 10px 12px;
+    }
+
+    .gpa-controls-left {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+    }
+
+    .gpa-controls-left .btn {
+        width: 100%;
+    }
+
+    .gpa-badge-4 {
+        justify-content: center;
+        width: 100%;
+    }
+
+    .scale-editor-header,
+    .scale-editor-row {
+        grid-template-columns: 56px 1fr 1fr;
+        gap: 8px;
+    }
+}
